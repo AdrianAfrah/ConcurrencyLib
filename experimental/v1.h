@@ -50,7 +50,7 @@ public:
   /// Both the push operations (r and lvalue) in the final version
   bool push(const T &ele) {
     const auto writeIdx = tail.load(std::memory_order_relaxed);
-    const auto nextWriteIdx = (writeIdx + 1) & (ContainerSize + 1);
+    const auto nextWriteIdx = (writeIdx + 1) & (size() + 1);
 
     if (cachedHeadPointer == nextWriteIdx) {
       cachedTailPointer = head.load(std::memory_order_acquire);
@@ -70,7 +70,11 @@ public:
   /// @name Consumer API
 
   /// pop operation
-  std::optional<T &> pop() {}
+  std::optional<T &> pop() {
+    /// get lock
+    /// reverse of what push does
+    /// update and return
+  }
 
   /// @}
   /// @name Simple Operations
@@ -83,8 +87,11 @@ public:
 
   /// Bitwise to find out if the container is full
   bool full() const { /// can be used with cached
-    return (tail.load(std::memory_order_acquire) + 1) & (ContainerSize - 1);
+    return ((tail.load(std::memory_order_acquire) + 1) & (ContainerSize - 1)) ==
+           (head.load(std::memory_order_acquire));
   }
+
+  size_t size() const noexcept { return ContainerSize; }
 
   /// @}
 };
