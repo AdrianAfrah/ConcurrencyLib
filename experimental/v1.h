@@ -1,4 +1,5 @@
-#pragma once
+#ifndef V1_H
+#define V1_H
 #include <atomic>
 #include <cassert>
 #include <cstddef>
@@ -21,19 +22,23 @@ private:
   /// The queue/container
   T container[N];
 
+  /// Size of the queue/container
   size_t ContainerSize{};
 
   /// Lock for the head-pointer
   /// Next test will be with SpinLock
-  std::mutex Lock{};
+  struct tail_lock {
+    mutable std::mutex lock{};
+    size_t i{};
+  };
 
-  /// To traverse tail
-  std::atomic<size_t> tail{};
+  tail_lock tail{};
+
+  /// to avoid loading and invalidating (caches) when not needed
   size_t cachedTailPointer{};
 
   // To traverse head
   std::atomic<size_t> head{};
-  size_t cachedHeadPointer{};
 
 public:
   /// @name Constructors
@@ -49,46 +54,60 @@ public:
 
   /// Both the push operations (r and lvalue) in the final version
   bool push(const T &ele) {
-    const auto writeIdx = tail.load(std::memory_order_relaxed);
-    const auto nextWriteIdx = (writeIdx + 1) & (size() + 1);
+    std::lock_guard<std::mutex> lock(tail.lock);
 
-    if (cachedHeadPointer == nextWriteIdx) {
-      cachedTailPointer = head.load(std::memory_order_acquire);
-
-      if (cachedHeadPointer == nextWriteIdx) {
-        return false;
-      }
+    if (((tail.i + 1) & (ContainerSize - 1)) ==
+        head.load(std::memory_order_acquire)) {
+      return false;
     }
 
-    container[writeIdx] = std::move(ele);
-    tail.store(nextWriteIdx, std::memory_order_release);
+    container[tail.i] = std::move(ele);
+    tail.i = (tail.i + 1) & (ContainerSize - 1);
 
-    return false;
+    return true;
   }
 
   /// @}
   /// @name Consumer API
 
-  /// pop operation
-  std::optional<T &> pop() {
-    /// get lock
-    /// reverse of what push does
-    /// update and return
+  /// pop operation, it will only need to get the lock when the cached variable
+  /// indicates its empty
+  bool pop(T &ele) {
+    const auto readIdx = head.load(std::memory_order_relaxed);
+
+    if (readIdx == cachedTailPointer) {
+      std::lock_guard<std::mutex> lock(tail.lock);
+      cachedTailPointer = tail.i;
+
+      if (readIdx == cachedTailPointer) {
+        return false; /// means it empty
+      }
+    }
+
+    ele = std::move(container[readIdx]);
+    const auto nextReadIdx = (readIdx + 1) & (ContainerSize - 1);
+
+    head.store(nextReadIdx, std::memory_order_release);
+
+    return true;
   }
 
   /// @}
   /// @name Simple Operations
 
   /// end, begin and such should be here
-  bool empty() const { /// can the cached indexes be used?
-    return tail.load(std::memory_order_acquire) ==
-           head.load(std::memory_order_acquire);
+  bool empty() const {
+    std::lock_guard<std::mutex> lock(tail.lock);
+    return tail.i == head.load(std::memory_order_acquire);
   }
 
   /// Bitwise to find out if the container is full
-  bool full() const { /// can be used with cached
-    return ((tail.load(std::memory_order_acquire) + 1) & (ContainerSize - 1)) ==
-           (head.load(std::memory_order_acquire));
+  /// Will try to optimize later to avoid the lock when possible
+  bool full() const {
+    const auto readIdx = head.load(std::memory_order_acquire);
+    std::lock_guard<std::mutex> lock(tail.lock);
+
+    return ((tail.i + 1) & (ContainerSize - 1)) == readIdx;
   }
 
   size_t size() const noexcept { return ContainerSize; }
@@ -96,3 +115,5 @@ public:
   /// @}
 };
 } // namespace v1
+
+#endif // V1_H
