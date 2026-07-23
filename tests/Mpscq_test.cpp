@@ -10,7 +10,7 @@
 template <typename T, size_t N = 16> class MpscqTest : public ::testing::Test {
 public:
   using queue = v1::MpscQueue<T, N>;
-  queue Mqueue{N};
+  queue Mqueue{};
 };
 
 using IntegerMpscqTest = MpscqTest<int, 16>;
