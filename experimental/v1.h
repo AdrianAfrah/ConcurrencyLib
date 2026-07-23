@@ -23,7 +23,7 @@ private:
   T container[N];
 
   /// Size of the queue/container
-  size_t ContainerSize{};
+  size_t ContainerSize{N};
 
   /// Lock for the head-pointer
   /// Next test will be with SpinLock
@@ -43,8 +43,7 @@ private:
 public:
   /// @name Constructors
   /// @{
-  explicit MpscQueue(size_t size) : ContainerSize(size) {}
-
+  MpscQueue() = default;
   /// from c-style array
 
   /// RAII (move,copy)
