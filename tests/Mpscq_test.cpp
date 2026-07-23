@@ -1,5 +1,6 @@
 #include "v1.h"
 #include "gtest/gtest.h"
+#include <array>
 #include <thread>
 
 /// =================================================================
@@ -83,6 +84,61 @@ TEST_F(IntegerMpscqTest, PushFullThenPop) {
 }
 
 /// test wrap around, make sure they come out correctly
-/// test in fifo order
+TEST_F(IntegerMpscqTest, WrapAround) {
+  int value{};
+  size_t i{};
+
+  const size_t half = Mqueue.size() / 2;
+
+  /// The queue should be full with vales 0 through 16
+  while (Mqueue.push(i)) {
+    ++i;
+  };
+  EXPECT_TRUE(Mqueue.full());
+
+  /// Here We pop half, so index 0 through 7 should be empty
+  for (auto i{0u}; i < half; ++i) {
+    Mqueue.pop(value);
+  }
+  EXPECT_FALSE(Mqueue.empty());
+  EXPECT_FALSE(Mqueue.full());
+
+  /// Push until full, should force the wrap around
+  while (Mqueue.push(i)) {
+    ++i;
+  };
+
+  /// Here we pop and make sure the sequence is correct
+  std::array<int, 16> sequence{8,  9,  10, 11, 12, 13, 14, 15,
+                               16, 17, 18, 19, 20, 21, 22, 23};
+
+  size_t sequence_tracker{};
+  while (Mqueue.pop(value)) {
+    EXPECT_EQ(sequence[sequence_tracker++], value);
+  }
+
+  EXPECT_TRUE(Mqueue.empty());
+  EXPECT_FALSE(Mqueue.full());
+}
+
+/// Test in fifo order
+TEST_F(IntegerMpscqTest, FifoOrder) {
+  size_t i{};
+  int value{};
+  while (Mqueue.push(i)) {
+    ++i;
+  }
+
+  std::array<int, 16> sequence{0, 1, 2,  3,  4,  5,  6,  7,
+                               8, 9, 10, 11, 12, 13, 14, 15};
+
+  size_t sequence_tracker{};
+  while (Mqueue.pop(value)) {
+    EXPECT_EQ(value, sequence[sequence_tracker++]);
+  }
+}
+
 /// test in single producer single consumer manner
+TEST_F(IntegerMpscqTest, SpscTest) {}
 /// test in multiple producer single consumer manner
+TEST_F(IntegerMpscqTest, MpscTest) {}
