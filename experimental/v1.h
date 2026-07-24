@@ -72,7 +72,7 @@ public:
   /// pop operation, it will only need to get the lock when the cached variable
   /// indicates its empty
   bool pop(T &ele) {
-    const auto readIdx = head.load(std::memory_order_relaxed);
+    const auto readIdx = head.load(std::memory_order_acquire);
 
     if (readIdx == cachedTailPointer) {
       std::lock_guard<std::mutex> lock(tail.lock);
