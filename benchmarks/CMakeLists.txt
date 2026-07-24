@@ -21,6 +21,28 @@ set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(googlebenchmark)
 
+# moodycamel ConcurrentQueue
+FetchContent_Declare(
+    concurrentqueue
+    URL https://github.com/cameron314/concurrentqueue/archive/refs/tags/v1.0.5.zip
+)
+
+# dakingffo ConcurrentQueue
+FetchContent_Declare(
+    mpsc_queue
+    GIT_REPOSITORY https://github.com/dakingffo/MPSC_queue.git
+)
+
+FetchContent_MakeAvailable(mpsc_queue concurrentqueue)
+
+FetchContent_GetProperties(mpsc_queue)
+FetchContent_GetProperties(concurrentqueue)
+
+target_include_directories(benchmark_exe PRIVATE
+    ${mpsc_queue_SOURCE_DIR}
+    ${concurrentqueue_SOURCE_DIR}
+)
+
 target_link_libraries(benchmark_exe PRIVATE
 experimental
 benchmark::benchmark
