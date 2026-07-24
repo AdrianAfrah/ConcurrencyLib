@@ -70,3 +70,6 @@ Testing/
 
 # clang format 
 .clang-format
+
+# perf
+perf*

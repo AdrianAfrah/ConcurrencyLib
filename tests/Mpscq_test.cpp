@@ -1,6 +1,7 @@
 #include "v1.h"
 #include "gtest/gtest.h"
 #include <array>
+#include <atomic>
 #include <thread>
 
 /// =================================================================
@@ -14,6 +15,9 @@ public:
 };
 
 using IntegerMpscqTest = MpscqTest<int, 16>;
+
+/// For the stress test to see how it works under higher work loads
+using IntegerMpscqStressTest = MpscqTest<int, 32768>;
 
 TEST_F(IntegerMpscqTest, Construction) {
   EXPECT_EQ(Mqueue.size(), 16);
@@ -138,7 +142,180 @@ TEST_F(IntegerMpscqTest, FifoOrder) {
   }
 }
 
-/// test in single producer single consumer manner
-TEST_F(IntegerMpscqTest, SpscTest) {}
-/// test in multiple producer single consumer manner
-TEST_F(IntegerMpscqTest, MpscTest) {}
+/// Test in single producer single consumer manner
+TEST_F(IntegerMpscqTest, SpscTest) {
+
+  constexpr size_t maxValue{30000};
+  int value{};
+
+  std::atomic<bool> isRunning{true};
+
+  /// producer thread
+  std::thread producer{};
+  producer = std::thread([&] {
+    size_t toPush{};
+    while (toPush < maxValue) {
+
+      if (Mqueue.push(toPush)) {
+        toPush++;
+      } else {
+        std::this_thread::yield();
+      }
+    };
+
+    isRunning.store(false, std::memory_order_release);
+  });
+
+  /// consumer thread
+  std::thread consumer{};
+  consumer = std::thread([&] {
+    size_t toBeExpected{};
+    while (isRunning.load(std::memory_order_acquire)) {
+
+      if (Mqueue.pop(value)) {
+        EXPECT_EQ(value, toBeExpected);
+        toBeExpected++;
+      } else {
+        std::this_thread::yield();
+      }
+    }
+  });
+
+  if (producer.joinable()) {
+    producer.join();
+  }
+
+  if (consumer.joinable()) {
+    consumer.join();
+  }
+}
+
+/// Test in multiple producer single consumer manner
+TEST_F(IntegerMpscqTest, MpscTest) {
+  constexpr size_t maxVal{16};
+  int value{};
+  std::vector<int> container{};
+  std::atomic<bool> isRunning{true};
+  std::atomic<int> valueToPush{};
+
+  container.reserve(maxVal);
+
+  /// producer thread
+  std::vector<std::thread> producers{};
+  producers.reserve(5);
+
+  for (auto i{0u}; i < 5; ++i) {
+
+    producers.emplace_back(std::thread([&] {
+      while (valueToPush.load(std::memory_order_acquire) < maxVal) {
+
+        if (Mqueue.push(valueToPush.load(std::memory_order_acquire))) {
+          valueToPush.fetch_add(1, std::memory_order_release);
+        } else {
+          std::this_thread::yield();
+        }
+      }
+
+      isRunning.store(false, std::memory_order_release);
+    }));
+  }
+
+  /// consumer thread
+  std::thread consumer{};
+  consumer = std::thread([&] {
+    while (isRunning.load(std::memory_order_acquire) && !Mqueue.empty()) {
+      if (Mqueue.pop(value)) {
+        container.push_back(value);
+      } else {
+        std::this_thread::yield();
+      }
+    }
+
+    isRunning.store(false, std::memory_order_release);
+  });
+
+  if (consumer.joinable()) {
+    consumer.join();
+  }
+
+  for (auto &producer : producers) {
+
+    if (producer.joinable()) {
+      producer.join();
+    }
+  }
+
+  /// Check to make sure container has values from 0 - 15
+  std::sort(container.begin(), container.end());
+
+  for (auto i{0u}; i < container.size() - 1; ++i) {
+    EXPECT_EQ(container[i], i)
+        << "Not EQ; i was: " << i << "container[i] was: " << container[i];
+  }
+}
+
+TEST_F(IntegerMpscqStressTest, StressTest) {
+
+  constexpr size_t maxVal{32768};
+  int value{};
+  std::vector<int> container{};
+  std::atomic<int> activeProducers{5}; /// terminate when this is 0
+  std::atomic<int> valueToPush{};
+
+  container.reserve(maxVal);
+
+  /// producer thread
+  std::vector<std::thread> producers{};
+  producers.reserve(5);
+
+  for (auto i{0u}; i < 5; ++i) {
+
+    producers.emplace_back(std::thread([&] {
+      while (true) {
+        int pushValue = valueToPush.fetch_add(1, std::memory_order_release);
+
+        if (pushValue >= maxVal) {
+          break;
+        }
+
+        while (!Mqueue.push(pushValue)) {
+          std::this_thread::yield();
+        }
+      }
+
+      activeProducers.fetch_sub(1, std::memory_order_release);
+    }));
+  }
+
+  /// consumer thread
+  std::thread consumer{};
+  consumer = std::thread([&] {
+    while (activeProducers.load(std::memory_order_acquire) > 0 ||
+           !Mqueue.empty()) {
+      if (Mqueue.pop(value)) {
+        container.push_back(value);
+      } else {
+        std::this_thread::yield();
+      }
+    }
+  });
+
+  if (consumer.joinable()) {
+    consumer.join();
+  }
+
+  for (auto &producer : producers) {
+
+    if (producer.joinable()) {
+      producer.join();
+    }
+  }
+
+  /// Check to make sure container has values from 0 - 15
+  std::sort(container.begin(), container.end());
+
+  for (auto i{1u}; i < container.size() - 1; ++i) {
+    EXPECT_EQ(container[i], i)
+        << "Not EQ; i was: " << i << "container[i] was: " << container[i];
+  }
+}

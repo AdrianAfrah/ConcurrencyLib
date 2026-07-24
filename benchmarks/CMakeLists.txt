@@ -1,5 +1,13 @@
 add_executable(benchmark_exe v1_gbm.cpp)
 
+add_compile_options(
+  -Wall
+  -Wextra
+  -Wconversion
+  -O3
+  -march=native
+)
+
 # Google Benchmark
 include(FetchContent)
 
