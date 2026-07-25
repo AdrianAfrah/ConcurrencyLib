@@ -46,4 +46,5 @@ target_include_directories(benchmark_exe PRIVATE
 target_link_libraries(benchmark_exe PRIVATE
 experimental
 benchmark::benchmark
+atomic
 )

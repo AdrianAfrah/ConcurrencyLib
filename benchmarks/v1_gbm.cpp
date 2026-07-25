@@ -39,6 +39,38 @@ public:
   }
 };
 
+template <typename Queue> class CamelQueueBm : public benchmark::Fixture {
+private:
+  inline static std::atomic<bool> running{true};
+  inline static std::thread consumer{};
+
+public:
+  inline static std::unique_ptr<Queue> queue{};
+
+  void SetUp(const benchmark::State &state) {
+    if (state.thread_index() == 0) {
+      queue = std::make_unique<Queue>();
+      running.store(true, std::memory_order_relaxed);
+
+      consumer = std::thread([] {
+        int value{};
+        while (running.load(std::memory_order_relaxed)) {
+          (*queue).try_dequeue(value);
+        }
+      });
+    }
+  }
+
+  void TearDown(const benchmark::State &state) {
+    if (state.thread_index() == 0) {
+      running.store(false, std::memory_order_relaxed);
+
+      if (consumer.joinable()) {
+        consumer.join();
+      }
+    }
+  }
+};
 /// ============================================================================
 /// The benchmarks will evaluate different variants using input sizes that are
 /// powers of two
@@ -94,5 +126,29 @@ BENCHMARK_REGISTER_F(QueueINT131072, Queue131072BM)->ThreadRange(4, 16);
 /// "fair". Since they are specifically meant for the MPSC patter. Which those
 /// are commented to inform you. We will from now on use 2^15 on the tests
 /// ============================================================================
+
+/// MoodyCamles concurrent queue implementation, it's a MPMC.
+/// For no enqueu allocates, will look at docs to see how we pre-allcate
+using MoodyCamelQueue = CamelQueueBm<moodycamel::ConcurrentQueue<int>>;
+BENCHMARK_DEFINE_F(MoodyCamelQueue,
+                   MoodyCamelQueue32768BM)(benchmark::State &state) {
+  int i{};
+  for (auto _ : state) {
+    (*queue).enqueue(i++);
+  }
+}
+BENCHMARK_REGISTER_F(MoodyCamelQueue, MoodyCamelQueue32768BM)
+    ->ThreadRange(4, 16);
+
+/// Dakings concurrent queue, this test is more fair, since it also a MPSC
+/// But note that this (dakings) implementation is unbounded
+using DakingsQueue = CamelQueueBm<daking::MPSC_queue<int>>;
+BENCHMARK_DEFINE_F(DakingsQueue, DakingsQueue32768BM)(benchmark::State &state) {
+  int i{};
+  for (auto _ : state) {
+    (*queue).enqueue(i);
+  }
+}
+BENCHMARK_REGISTER_F(DakingsQueue, DakingsQueue32768BM)->ThreadRange(4, 16);
 
 BENCHMARK_MAIN();
