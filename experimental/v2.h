@@ -1,24 +1,21 @@
 #ifndef V2_H
 #define V2_H
 
-
 #if defined(__AVX2__)
 #define SIMD 64
 #elif defined(__AVX__)
 #define SIMD 32
 #elif defined(__SSE__)
 #define SIMD 16
-#else 
+#else
 #error "Unsupported instruction set"
 #endif
 /// pre-process the alignemtn size, destructive....
-
 
 #include "lock/spinlock.h"
 #include <atomic>
 #include <cassert>
 #include <cstddef>
-
 
 /// #include <mutex>
 ///  every implemenation will be a power of two
@@ -53,7 +50,7 @@ private:
   size_t cachedTailPointer{};
 
   // To traverse head
-  alignas(64)std::atomic<size_t> head{};
+  alignas(64) std::atomic<size_t> head{};
 
 public:
   /// @name Constructors
@@ -98,7 +95,7 @@ public:
     const auto readIdx = head.load(std::memory_order_acquire);
 
     if (readIdx == cachedTailPointer) {
-        cachedTailPointer = tail.i.load(std::memory_order_acquire);
+      cachedTailPointer = tail.i.load(std::memory_order_acquire);
       if (readIdx == cachedTailPointer) {
         return false; /// means it empty
       }
