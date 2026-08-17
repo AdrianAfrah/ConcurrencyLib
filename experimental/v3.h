@@ -12,9 +12,11 @@
 #include <array>
 #include <atomic> /// Needs C++11
 #include <cassert>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <type_traits>
 
 /// TODO: Show visually how the structure works
 namespace v3 {
@@ -104,11 +106,9 @@ class Allocator {};
 /// The actual storage that holds the data, it handles the writning and reading.
 /// The wrap-around which is based on a power of two is also the RingBuffers
 /// responsibility
+/// TODO: Provide default allocator
 template <typename T, size_t N /* Allocator */> class RingBuffer {
   static_assert((N & (N - 1)) == 0);
-
-private:
-  alignas(64) std::array<T, N> container;
 
 public:
   RingBuffer() = default;
@@ -118,7 +118,7 @@ public:
   /// TODO: Implement this correctly
   ~RingBuffer() = default;
 
-  /// TODO: A rvalue "version"
+  /// TODO: universal refrence
   bool write(size_t index, const T &elememt) {
     assert(index < N);
     assert(index >= 0);
@@ -126,6 +126,7 @@ public:
     return true;
   }
 
+  /// TODO: Same here
   T &read(size_t index) {
     assert(index < N);
     assert(index >= 0);
@@ -137,47 +138,35 @@ public:
   /// Much more needed....
   T &operator[](size_t index) { return container[index]; }
   const T &operator[](size_t index) const { return container[index]; }
+
+private:
+  template <typename U> bool do_write() {}
+
+  template <typename U> bool do_read() {}
+
+  alignas(64) std::array<T, N> container;
 };
 
 /// concept to make sure Container has certain traits and functions
+/// TODO: Make function names clearer about what they do
 template <typename T, size_t N, size_t thread_count, typename Container>
 class MpscQueue {
   static_assert(thread_count <= 64 && thread_count >= 0);
+  /// static_assert((thread_count & (thread_count - 1)) == 0);
 
   using Token = ProducerToken<Container>;
 
 public:
   using value_type = T;
-  /// more, these will not be thread safe by any means
-private:
-  size_t capacity{};
+  using pointer = T *;
+  using iterator = pointer;
+  using const_iterator = const iterator;
+  using refrence = T &;
+  /// reverse iterators??
 
-  const size_t thread_amount{};
-
-  std::mutex registration_lock{};
-
-  std::array<ProducerSlot, thread_count> slots{};
-
-  /// Bitmap, To keep track of whats active and not
-  Bitmap map{};
-
-  /// ringbuffer
-  Container container{};
-
-  /// allocater, to allocate T if need be
-
-  /// un-reg
-  void UnRegister(size_t id) {
-    assert(id >= 0 && id <= thread_count);
-    slots[id].inUse = false;
-    map.clear(id);
-  }
-
-public:
+  /// TODO: make sure it's ready for only pow of two
   MpscQueue() : capacity(N), thread_amount(thread_count) {
 
-    /// TODO: I need to ensure that every sub-queue is also a power of two,
-    /// beacuse if not it wont work
     auto slice = N / thread_amount;
     for (auto i{0uz}; i < thread_amount; ++i) {
       auto start = i * slice;
@@ -192,6 +181,8 @@ public:
     }
   }
 
+  /// c-style construction???
+
   MpscQueue(MpscQueue &&other) = delete;
   MpscQueue &operator=(MpscQueue other) = delete;
   MpscQueue(const MpscQueue &other) = delete;
@@ -200,58 +191,18 @@ public:
   /// TODO: Implement destrucor properly
   ~MpscQueue() = default;
 
-  /// will later have enqueue(T&& ele);
+  /// be able to push from another array???
+
   /// enqueue, the wrap around should be based on the sub-queue
-  bool enqueue(const T &ele, Token &token) {
-    auto write = token.slot->producer.write_idx.load(std::memory_order_relaxed);
-    /// auto next_write = (write + 1) & ((token.slot->end - token.slot->begin) -
-    /// 1); Will use module just to check for correctness
-    auto size = token.slot->end - token.slot->begin;
-    auto next_write =
-        token.slot->begin + ((write - token.slot->begin + 1) % size);
-
-    if (next_write == token.slot->consumer.local_read) {
-      token.slot->consumer.local_read =
-          token.slot->consumer.read_idx.load(std::memory_order_acquire);
-
-      if (next_write == token.slot->consumer.local_read) {
-        return false; /// full sub-queue
-      }
-    }
-
-    container.write(write, ele);
-    token.slot->producer.write_idx.store(next_write, std::memory_order_release);
-
-    return true;
+  template <typename U> bool enqueue(U &&item, Token &token) {
+    return do_enqueue(std::forward<U>(item), token);
   }
 
-  /// dequeue
-  /// use ringbuffer function
-  bool dequeue(T &ele, Token &token) {
-    auto read = token.slot->consumer.read_idx.load(std::memory_order_relaxed);
-
-    if (read == token.slot->producer.local_write) {
-      token.slot->producer.local_write = token.slot->producer.write_idx.load();
-
-      if (read == token.slot->producer.local_write) {
-        return false; /// empty sub-queue
-      }
-    }
-
-    /// auto next_read = (read + 1) & ((token.slot->end - token.slot->begin) -
-    /// 1);
-    auto size = token.slot->end - token.slot->begin;
-    auto next_read =
-        token.slot->begin + ((read - token.slot->begin + 1) % size);
-
-    ele = container[read]; /// ideally a move
-
-    token.slot->consumer.read_idx.store(next_read, std::memory_order_release);
-
-    return true;
+  template <typename U> bool dequeue(U &item, Token &token) {
+    return do_dequeue(item, token);
   }
 
-  /// batch enqueue/dequeuee
+  /// batch enqueue/dequeuee, templates and the do functions
 
   /// register, Needs to be thread-safe since multiple threads might call it
   /// during initilization. Lock can be made lock-free if it's a bottlneck
@@ -298,5 +249,96 @@ public:
     auto end = token.slot->end;
     return end - begin;
   }
+
+  refrence operator[](size_t index, Token &token) noexcept {
+    auto size = token.slot->end - token.slot->begin;
+    assert(index < size);
+    return container[token.slot->begin + index];
+  }
+
+  refrence operator[](size_t index, Token &token) const noexcept {
+    auto size = token.slot->end - token.slot->begin;
+    assert(index < size);
+    return container[token.slot->begin + index];
+  }
+
+private:
+  /// do enqueue
+  template <typename U>
+    requires std::is_convertible_v<U, T>
+  bool do_enqueue(U &&item, Token &token) {
+    auto write = token.slot->producer.write_idx.load(std::memory_order_relaxed);
+    /// auto next_write = (write + 1) & ((token.slot->end - token.slot->begin) -
+    /// 1); Will use module just to check for correctness
+    auto size = token.slot->end - token.slot->begin;
+
+    auto next_write =
+        token.slot->begin + ((write - token.slot->begin + 1) % size);
+
+    if (next_write == token.slot->consumer.local_read) {
+      token.slot->consumer.local_read =
+          token.slot->consumer.read_idx.load(std::memory_order_acquire);
+
+      if (next_write == token.slot->consumer.local_read) {
+        return false; /// full sub-queue
+      }
+    }
+
+    container.write(write, std::forward<U>(item));
+    token.slot->producer.write_idx.store(next_write, std::memory_order_release);
+
+    return true;
+  }
+
+  /// do_dequeue
+  template <typename U>
+    requires std::is_convertible_v<U, T> &&
+             (!std::is_const_v<std::remove_reference<U>>)
+  bool do_dequeue(U &item, Token &token) {
+    auto read = token.slot->consumer.read_idx.load(std::memory_order_relaxed);
+
+    if (read == token.slot->producer.local_write) {
+      token.slot->producer.local_write = token.slot->producer.write_idx.load();
+
+      if (read == token.slot->producer.local_write) {
+        return false; /// empty sub-queue
+      }
+    }
+
+    /// auto next_read = (read + 1) & ((token.slot->end - token.slot->begin) -
+    /// 1);
+    auto size = token.slot->end - token.slot->begin;
+    auto next_read =
+        token.slot->begin + ((read - token.slot->begin + 1) % size);
+
+    item = container.read(read);
+
+    token.slot->consumer.read_idx.store(next_read, std::memory_order_release);
+
+    return true;
+  }
+
+  /// un-reg
+  void UnRegister(size_t id) {
+    assert(id >= 0 && id <= thread_count);
+    slots[id].inUse = false;
+    map.clear(id);
+  }
+
+  size_t capacity{};
+
+  const size_t thread_amount{};
+
+  std::mutex registration_lock{};
+
+  std::array<ProducerSlot, thread_count> slots{};
+
+  /// Bitmap, To keep track of whats active and not
+  Bitmap map{};
+
+  /// ringbuffer
+  Container container{};
+
+  /// allocater, to allocate T if need be
 };
 } // namespace v3
