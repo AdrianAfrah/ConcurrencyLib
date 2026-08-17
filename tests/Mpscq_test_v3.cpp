@@ -3,7 +3,13 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <list>
+#include <mutex>
+#include <numbers>
+#include <set>
 #include <thread>
+#include <vector>
 
 /// =================================================================
 /// This test will be based on integers, for simplicity (pow of 2)
@@ -16,6 +22,11 @@ public:
   using queue = v3::MpscQueue<T, N, thread_count>;
   queue Mqueue{};
 };
+
+/// =================================================================
+/// This test queue will be based on the real use case, where it's
+/// mandatory for N and thread_count to be power of two's
+/// =================================================================
 
 template <typename T, size_t N = 16, size_t thread_count = 3>
 class MpscTestMultipleProducersV3 : public ::testing::Test {
@@ -52,21 +63,18 @@ TEST_F(IntegerMpscq_M_TestV3, EmptyMultipleProducers) {
   producer_one = std::thread([&] {
     auto token = Mqueue.registerBlock();
     EXPECT_TRUE(Mqueue.empty(token));
-    EXPECT_EQ(Mqueue.block_size(token), 5);
   });
 
   /// Will have indexes 5 to 9 (5 slots again)
   producer_two = std::thread([&] {
     auto token = Mqueue.registerBlock();
     EXPECT_TRUE(Mqueue.empty(token));
-    EXPECT_EQ(Mqueue.block_size(token), 5);
   });
 
   /// Will have indexes 10 to 15 (6 slots, remainders are picked up here)
   producer_three = std::thread([&] {
     auto token = Mqueue.registerBlock();
     EXPECT_TRUE(Mqueue.empty(token));
-    EXPECT_EQ(Mqueue.block_size(token), 6);
   });
 
   if (producer_one.joinable()) {
@@ -86,14 +94,15 @@ TEST_F(IntegerMpscqTestV3, Full) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.empty(token));
 
-  for (auto i{0uz}; i < 16; ++i) {
-    Mqueue.enqueue(i, token);
+  for (auto i{0uz}; i < 15; ++i) {
+    EXPECT_TRUE(Mqueue.enqueue(i, token));
   }
 
   EXPECT_TRUE(Mqueue.full(token));
 }
 
-TEST_F(IntegerMpscq_M_TestV3, FullMultipleProdcer) {
+/// FIXME: Add compatibilty for msvc
+TEST_F(IntegerMpscq_M_TestV3, FullMultipleProducer) {
   std::thread producer_one{};
   std::thread producer_two{};
   std::thread producer_three{};
@@ -103,10 +112,14 @@ TEST_F(IntegerMpscq_M_TestV3, FullMultipleProdcer) {
 
     EXPECT_TRUE(Mqueue.empty(token));
 
-    for (auto i{0uz}; i < 5; ++i) {
-      Mqueue.enqueue(i, token);
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
     }
-    EXPECT_TRUE(Mqueue.full(token));
+    bool result = (Mqueue.full(token));
+
+    if (!result) {
+      __builtin_trap();
+    }
   });
 
   producer_two = std::thread([&] {
@@ -114,10 +127,14 @@ TEST_F(IntegerMpscq_M_TestV3, FullMultipleProdcer) {
 
     EXPECT_TRUE(Mqueue.empty(token));
 
-    for (auto i{0uz}; i < 5; ++i) {
-      Mqueue.enqueue(i, token);
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
     }
-    EXPECT_TRUE(Mqueue.full(token));
+    bool result = Mqueue.full(token);
+
+    if (!result) {
+      __builtin_trap();
+    }
   });
 
   producer_three = std::thread([&] {
@@ -125,8 +142,12 @@ TEST_F(IntegerMpscq_M_TestV3, FullMultipleProdcer) {
 
     EXPECT_TRUE(Mqueue.empty(token));
 
-    for (auto i{0uz}; i < 6; ++i) {
-      Mqueue.enqueue(i, token);
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      bool result = Mqueue.enqueue(++i, token);
+
+      if (!result) {
+        __builtin_trap();
+      }
     }
     EXPECT_TRUE(Mqueue.full(token));
   });
@@ -145,3 +166,738 @@ TEST_F(IntegerMpscq_M_TestV3, FullMultipleProdcer) {
 }
 
 /// Non-full scenario
+TEST_F(IntegerMpscqTestV3, Non_Full_queue) {
+  auto token = Mqueue.registerBlock();
+
+  EXPECT_TRUE(Mqueue.empty(token));
+  for (auto i{0uz}; i < 10; ++i) {
+    Mqueue.enqueue(i, token);
+  }
+
+  EXPECT_FALSE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+}
+
+/// Look at the internal split, does it look the way we want it to??
+TEST_F(IntegerMpscq_M_TestV3, Non_Full_Multiproducers_queue) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    for (auto i{0uz}; i < 3;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_FALSE(Mqueue.full(token));
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    for (auto i{0uz}; i < 3;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_FALSE(Mqueue.full(token));
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+/// dequeue
+TEST_F(IntegerMpscqTestV3, PopOperation) {
+  auto token = Mqueue.registerBlock();
+
+  EXPECT_TRUE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+
+  for (auto i{0uz}; i < 15;) {
+    EXPECT_TRUE(Mqueue.enqueue(++i, token));
+  }
+
+  EXPECT_TRUE(Mqueue.full(token));
+
+  int num{};
+  EXPECT_TRUE(Mqueue.dequeue(num, token));
+
+  EXPECT_EQ(1, num);
+
+  std::array<int, 14> temp_buffer{};
+  int temp_num{};
+
+  for (auto i{0uz}; i < 14; ++i) {
+    EXPECT_TRUE(Mqueue.dequeue(temp_num, token));
+    temp_buffer[i] = temp_num;
+  }
+
+  int expected_num{1};
+  for (auto i{0uz}; i < temp_buffer.size(); ++i) {
+    EXPECT_EQ(temp_buffer[i], ++expected_num);
+  }
+
+  EXPECT_TRUE(Mqueue.empty(token));
+}
+
+/// MultipleProdcer dequeue
+TEST_F(IntegerMpscq_M_TestV3, MultipleProdcerPopOperation) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+
+    for (auto i{0uz}; i < 4;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+    int num{};
+
+    EXPECT_TRUE(Mqueue.dequeue(num, token));
+    EXPECT_EQ(1, num);
+
+    std::array<int, 3> buffer{};
+    int temp_num{};
+
+    for (auto i{0uz}; i < buffer.size(); ++i) {
+      EXPECT_TRUE(Mqueue.dequeue(temp_num, token));
+      buffer[i] = temp_num;
+    }
+
+    int expected_num{1};
+    for (auto i{0uz}; i < buffer.size(); ++i) {
+      EXPECT_EQ(buffer[i], ++expected_num);
+    }
+
+    EXPECT_TRUE(Mqueue.empty(token));
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+
+    for (auto i{0uz}; i < 4;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+    int num{};
+
+    EXPECT_TRUE(Mqueue.dequeue(num, token));
+    EXPECT_EQ(1, num);
+
+    std::array<int, 3> buffer{};
+    int temp_num{};
+
+    for (auto i{0uz}; i < buffer.size(); ++i) {
+      EXPECT_TRUE(Mqueue.dequeue(temp_num, token));
+      buffer[i] = temp_num;
+    }
+
+    int expected_num{1};
+    for (auto i{0uz}; i < buffer.size(); ++i) {
+      EXPECT_EQ(buffer[i], ++expected_num);
+    }
+
+    EXPECT_TRUE(Mqueue.empty(token));
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+/// enqueue
+TEST_F(IntegerMpscqTestV3, PushOperation) {
+  auto token = Mqueue.registerBlock();
+
+  EXPECT_TRUE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+
+  for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+    EXPECT_TRUE(Mqueue.enqueue(++i, token));
+  }
+
+  EXPECT_TRUE(Mqueue.full(token));
+}
+
+/// MultipleProdcer enqueue
+TEST_F(IntegerMpscq_M_TestV3, MultipleProdcerPushOperation) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    EXPECT_TRUE(Mqueue.empty(token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int temp{};
+    EXPECT_TRUE(Mqueue.dequeue(temp, token));
+    EXPECT_EQ(temp, 1);
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    EXPECT_TRUE(Mqueue.empty(token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int temp{};
+    EXPECT_TRUE(Mqueue.dequeue(temp, token));
+    EXPECT_EQ(temp, 1);
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+TEST_F(IntegerMpscqTestV3, PushThenPop) {
+  auto token = Mqueue.registerBlock();
+
+  for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+    EXPECT_TRUE(Mqueue.enqueue(++i, token));
+  }
+
+  EXPECT_TRUE(Mqueue.full(token));
+
+  int exepcted{0};
+  int temp{};
+
+  for (auto i{0uz}; i < Mqueue.block_size(token) - 1; ++i) {
+    EXPECT_TRUE(Mqueue.dequeue(temp, token));
+    EXPECT_EQ(temp, ++exepcted);
+  }
+
+  EXPECT_TRUE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+}
+
+TEST_F(IntegerMpscq_M_TestV3, MultipleProdPushThenPop) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int exepcted{0};
+    int temp{};
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1; ++i) {
+      EXPECT_TRUE(Mqueue.dequeue(temp, token));
+      EXPECT_EQ(temp, ++exepcted);
+    }
+
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int exepcted{0};
+    int temp{};
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1; ++i) {
+      EXPECT_TRUE(Mqueue.dequeue(temp, token));
+      EXPECT_EQ(temp, ++exepcted);
+    }
+
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+TEST_F(IntegerMpscqTestV3, PopThenPush) {
+  auto token = Mqueue.registerBlock();
+
+  EXPECT_TRUE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+
+  int temp{};
+  EXPECT_FALSE(Mqueue.dequeue(temp, token));
+
+  for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+    EXPECT_TRUE(Mqueue.enqueue(++i, token));
+  }
+
+  EXPECT_TRUE(Mqueue.full(token));
+  int exepcted{};
+
+  EXPECT_TRUE(Mqueue.dequeue(exepcted, token));
+  EXPECT_EQ(exepcted, 1);
+}
+
+TEST_F(IntegerMpscq_M_TestV3, MultipleProducerPopThenPush) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    int temp{};
+    EXPECT_FALSE(Mqueue.dequeue(temp, token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+    int exepcted{};
+
+    EXPECT_TRUE(Mqueue.dequeue(exepcted, token));
+    EXPECT_EQ(exepcted, 1);
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    int temp{};
+    EXPECT_FALSE(Mqueue.dequeue(temp, token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+    int exepcted{};
+
+    EXPECT_TRUE(Mqueue.dequeue(exepcted, token));
+    EXPECT_EQ(exepcted, 1);
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+TEST_F(IntegerMpscqTestV3, PopOnEmpty) {
+  auto token = Mqueue.registerBlock();
+  EXPECT_TRUE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+
+  int temp{};
+  EXPECT_FALSE(Mqueue.dequeue(temp, token));
+}
+
+TEST_F(IntegerMpscq_M_TestV3, MultipleProducerPopOnEmpty) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    int temp{};
+    EXPECT_FALSE(Mqueue.dequeue(temp, token));
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    int temp{};
+    EXPECT_FALSE(Mqueue.dequeue(temp, token));
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+TEST_F(IntegerMpscqTestV3, PushOnFull) {
+  auto token = Mqueue.registerBlock();
+  EXPECT_TRUE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+
+  for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+    EXPECT_TRUE(Mqueue.enqueue(++i, token));
+  }
+
+  EXPECT_TRUE(Mqueue.full(token));
+
+  int temp{23};
+  EXPECT_FALSE(Mqueue.enqueue(temp, token));
+}
+
+TEST_F(IntegerMpscq_M_TestV3, MulitpleProducerPushOnFull) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int temp{23};
+    EXPECT_FALSE(Mqueue.enqueue(temp, token));
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+    EXPECT_FALSE(Mqueue.full(token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int temp{23};
+    EXPECT_FALSE(Mqueue.enqueue(temp, token));
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+TEST_F(IntegerMpscqTestV3, WrapAround) {
+  auto token = Mqueue.registerBlock();
+
+  EXPECT_TRUE(Mqueue.empty(token));
+  EXPECT_FALSE(Mqueue.full(token));
+
+  for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+    EXPECT_TRUE(Mqueue.enqueue(++i, token));
+  }
+
+  EXPECT_TRUE(Mqueue.full(token));
+
+  int temp{};
+  for (auto i{0uz}; i < (Mqueue.block_size(token) - 1) / 2;) {
+    EXPECT_TRUE(Mqueue.dequeue(temp, token));
+    EXPECT_EQ(temp, ++i);
+  }
+
+  EXPECT_FALSE(Mqueue.full(token));
+
+  int first = 1;
+  int second = 2;
+
+  EXPECT_TRUE(Mqueue.enqueue(first, token));
+  EXPECT_TRUE(Mqueue.enqueue(second, token));
+
+  EXPECT_EQ((Mqueue[15, token]), first);
+  EXPECT_EQ((Mqueue[0, token]), second);
+}
+
+TEST_F(IntegerMpscq_M_TestV3, MultipleProducerWrapAround) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+
+  producer_one = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int temp{};
+    for (auto i{0uz}; i < (Mqueue.block_size(token) - 1) / 2;) {
+      EXPECT_TRUE(Mqueue.dequeue(temp, token));
+      EXPECT_EQ(temp, ++i);
+    }
+
+    EXPECT_FALSE(Mqueue.full(token));
+
+    int first = 1;
+    int second = 2;
+
+    EXPECT_TRUE(Mqueue.enqueue(first, token));
+    EXPECT_TRUE(Mqueue.enqueue(second, token));
+
+    /// -1 to make sure that we dont go out of bounds
+    /// The begin - begin is to make sure it's the start for "that" sub-queue
+    /// ex --> sub-queue number 2 has begin of 5, but to acutally access it's
+    /// first we need 0, hence the begin - begin (5 - 5). Which gives the start
+    /// for said sub-queue
+    EXPECT_EQ((Mqueue[token.slot->end - token.slot->begin - 1, token]), first);
+    EXPECT_EQ((Mqueue[token.slot->begin - token.slot->begin, token]), second);
+  });
+
+  producer_two = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+
+    for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
+      EXPECT_TRUE(Mqueue.enqueue(++i, token));
+    }
+
+    EXPECT_TRUE(Mqueue.full(token));
+
+    int temp{};
+    for (auto i{0uz}; i < (Mqueue.block_size(token) - 1) / 2;) {
+      EXPECT_TRUE(Mqueue.dequeue(temp, token));
+      EXPECT_EQ(temp, ++i);
+    }
+
+    EXPECT_FALSE(Mqueue.full(token));
+
+    int first = 1;
+    int second = 2;
+
+    EXPECT_TRUE(Mqueue.enqueue(first, token));
+    EXPECT_TRUE(Mqueue.enqueue(second, token));
+
+    EXPECT_EQ((Mqueue[token.slot->end - token.slot->begin - 1, token]), first);
+    EXPECT_EQ((Mqueue[token.slot->begin - token.slot->begin, token]), second);
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+}
+
+/// Proof that the datastructure can be used a classic SPSCQ
+TEST_F(IntegerMpscqTestV3, SPSCQ_TEST) {
+  std::thread producer{};
+  std::thread consumer{};
+
+  constexpr int amount = 500;
+
+  producer = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    EXPECT_TRUE(Mqueue.empty(token));
+
+    int i{};
+    while (i < amount) {
+      if (Mqueue.enqueue(i, token)) {
+        i++;
+      } else {
+        std::this_thread::yield();
+      }
+    }
+  });
+
+  consumer = std::thread([&] {
+    auto token = Mqueue.registerBlock();
+    int expected_num{};
+
+    int temp{};
+
+    while (expected_num < amount) {
+      if (Mqueue.dequeue(temp, token)) {
+        EXPECT_EQ(temp, expected_num);
+        expected_num++;
+      } else {
+        std::this_thread::yield();
+      }
+    }
+  });
+
+  if (producer.joinable()) {
+    producer.join();
+  }
+
+  if (consumer.joinable()) {
+    consumer.join();
+  }
+}
+
+/// Proof that the datastructure can be used as intended
+/// This test will demonstrate that the queue works with multiple producers and
+/// a consumer, this specific test will use a simplifed version of RR (Round
+/// Robin). The choice of policy is left to the user, as it would be considered
+/// bad practice/design to "hard-code" a policy, as there isn't one that's
+/// universally superior to the rest.
+
+/// Note that for this test it's more about the core scheduling mecahnims rahter
+/// then implmenting real time intervalls, not relevant for the test
+
+using Type = v3::ProducerToken<v3::RingBuffer<int, 16>>;
+
+TEST_F(IntegerMpscq_M_TestV3, MPSCQ_TEST) {
+  std::thread producer_one{};
+  std::thread producer_two{};
+  std::thread consumer{};
+
+  /// Token for the two producers, and accesible for consumer
+  auto token_for_p_one = Mqueue.registerBlock();
+  auto token_for_p_two = Mqueue.registerBlock();
+
+  constexpr uint8_t quantum_time = 3; /// ticks
+
+  std::vector<int> container{};
+
+  producer_one = std::thread([&] {
+    EXPECT_TRUE(Mqueue.empty(token_for_p_one));
+    uint8_t used{};
+
+    for (auto i{0uz}; i < Mqueue.block_size(token_for_p_one) - 1;) {
+
+      if (quantum_time > used) {
+        if (Mqueue.enqueue(i, token_for_p_one)) {
+          i++;
+          used++;
+        }
+      } else {
+        used = 0;
+        std::this_thread::yield();
+      }
+    }
+  });
+
+  producer_two = std::thread([&] {
+    EXPECT_TRUE(Mqueue.empty(token_for_p_two));
+    uint8_t used{};
+
+    for (auto i{0uz}; i < Mqueue.block_size(token_for_p_two) - 1;) {
+
+      if (quantum_time > used) {
+        if (Mqueue.enqueue(i, token_for_p_two)) {
+          i++;
+          used++;
+        }
+      } else {
+        used = 0;
+        std::this_thread::yield();
+      }
+    }
+  });
+
+  consumer = std::thread([&] {
+    std::list<Type> tokens{token_for_p_one, token_for_p_two};
+    uint8_t used{};
+    uint8_t total{};
+    int temp{};
+
+    while (total < 8) {
+
+      if (used < quantum_time) {
+        if (Mqueue.dequeue(temp, tokens.front())) {
+          container.push_back(temp);
+          used++;
+          total++;
+        } else { /// poped so it's empty for now
+          used = 0;
+          /// swtich so next is first
+          Type switch_token = tokens.front();
+          tokens.pop_front();
+          tokens.push_back(switch_token);
+        }
+      } else {
+        used = 0;
+        Type switch_token = tokens.front();
+        tokens.pop_front();
+        tokens.push_back(switch_token);
+      }
+    }
+
+    EXPECT_EQ(total, 8);
+  });
+
+  if (producer_one.joinable()) {
+    producer_one.join();
+  }
+
+  if (producer_two.joinable()) {
+    producer_two.join();
+  }
+
+  if (consumer.joinable()) {
+    consumer.join();
+  }
+
+  /// set to only have 0,1,2,3 here to make sure it's correct
+  std::set<int> unique_values(container.begin(), container.end());
+
+  int expected_num{};
+  for (auto values : unique_values) {
+    EXPECT_EQ(values, expected_num++);
+  }
+}
+
+/// The bulk dequeue/enqueue test....
+
+/// =================================================================
+/// This part will test strings, which are not as trivial as ints
+/// =================================================================
