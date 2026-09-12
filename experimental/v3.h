@@ -9,12 +9,15 @@
 /// To be fullunctional allocation should also be a option (template), but it
 /// can de defulated if nothing is provided
 /// ifdef the destructive hardware size...
+#include <algorithm>
 #include <array>
 #include <atomic> /// Needs C++11
 #include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <immintrin.h>
+#include <iterator>
 #include <mutex>
 #include <span>
 #include <type_traits>
@@ -48,12 +51,12 @@ public:
     bits.fetch_and(~(1ULL << ID), std::memory_order_acq_rel);
   }
 
-  /// BSR instruction??
-  bool empty(size_t ID);
-
-  bool full(size_t ID);
-
-  uint64_t load(size_t ID);
+  friend void swap(Bitmap &lhs, Bitmap &rhs) noexcept {
+    auto lhs_map = lhs.bits.load(std::memory_order_acquire);
+    auto rhs_map = rhs.bits.load(std::memory_order_acquire);
+    lhs.bits.store(rhs_map, std::memory_order_release);
+    rhs.bits.store(lhs_map, std::memory_order_release);
+  }
 
 private:
   std::atomic<uint64_t> bits{}; /// gives us up to 64 threads to handle
@@ -62,11 +65,31 @@ private:
 struct /*alignas(64)*/ ConsumerState {
   size_t local_read{};
   std::atomic<size_t> read_idx{};
+
+  friend void swap(ConsumerState &lhs, ConsumerState &rhs) noexcept {
+    using std::swap;
+    swap(lhs.local_read, rhs.local_read);
+
+    auto temp = lhs.read_idx.load(std::memory_order_acquire);
+    lhs.read_idx.store(rhs.read_idx.load(std::memory_order_acquire),
+                       std::memory_order_release);
+    rhs.read_idx.store(temp, std::memory_order_release);
+  }
 };
 
 struct /*alignas(64)*/ ProducerState {
   size_t local_write{};            /// Most writes goes here
   std::atomic<size_t> write_idx{}; /// Which allows for fewer here
+
+  friend void swap(ProducerState &lhs, ProducerState &rhs) noexcept {
+    using std::swap;
+    swap(lhs.local_write, rhs.local_write);
+
+    auto temp = lhs.write_idx.load(std::memory_order_acquire);
+    lhs.write_idx.store(rhs.write_idx.load(std::memory_order_acquire),
+                        std::memory_order_release);
+    rhs.write_idx.store(temp, std::memory_order_release);
+  }
 };
 
 /// Metadata for the blocks (token), the ID will allow for O(1) lookup in the
@@ -81,6 +104,16 @@ struct ProducerSlot { /// test SoA later
 
   ConsumerState consumer{};
   ProducerState producer{};
+
+  friend void swap(ProducerSlot &lhs, ProducerSlot &rhs) noexcept {
+    using std::swap;
+    swap(lhs.begin, rhs.begin);
+    swap(lhs.end, rhs.end);
+    swap(lhs.ID, rhs.ID);
+    swap(lhs.inUse, rhs.inUse);
+    swap(lhs.consumer, rhs.consumer);
+    swap(lhs.producer, rhs.producer);
+  }
 };
 
 /// Represents the actual "block", and it's non-owning
@@ -107,19 +140,21 @@ public:
 /// The wrap-around which is based on a power of two is also the RingBuffers
 /// responsibility
 template <typename T, size_t N> class RingBuffer {
-  static_assert((N & (N - 1)) == 0);
 
 public:
   using value_type = T;
   using reference = T &;
   using pointer = T *;
+  using Iterator = pointer;
+  using const_iterator = const pointer;
+  using reverse_iterator = std::reverse_iterator<Iterator>;
+  using const_reverse_iterator = std::reverse_iterator<const Iterator>;
 
   RingBuffer() = default;
-
-  /// Also move and copy, if the queue should be able to do that
-  /// Doing move/copy whilst pushing and poping is UB
-
-  /// TODO: Implement this correctly
+  RingBuffer(RingBuffer &&other) = delete;
+  RingBuffer &operator=(RingBuffer &&other) = delete;
+  RingBuffer(const RingBuffer &other) = delete;
+  RingBuffer &operator=(const RingBuffer &other) = delete;
   ~RingBuffer() = default;
 
   template <typename U> bool write(size_t index, U &&elememt) {
@@ -137,9 +172,25 @@ public:
     }
   }
 
-  /// Much more needed....
+  friend void swap(RingBuffer &lhs, RingBuffer &rhs) noexcept {
+    using std::swap;
+    swap(lhs.container, rhs.container);
+  }
+
   reference operator[](size_t index) { return container[index]; }
   reference operator[](size_t index) const { return container[index]; }
+
+  Iterator begin() { return container.begin(); }
+  Iterator end() { return container.end(); }
+
+  const_iterator cbegin() const { return container.cbegin(); }
+  const_iterator cend() const { return container.cend(); }
+
+  reverse_iterator rbegin() { return container.rbegin(); }
+  reverse_iterator rend() { return container.rend(); }
+
+  const_reverse_iterator crbegin() { return container.crbegin; }
+  const_reverse_iterator crend() { return container.crend(); }
 
 private:
   template <typename U> bool do_write(size_t index, U &&elememt) {
@@ -159,30 +210,46 @@ private:
   alignas(64) std::array<T, N> container;
 };
 
-/// TODO: Concept to make sure Container has certain traits and functions
-/// TODO: Make function names clearer about what they do
-/// TODO: add const to every function that takes in Token
-template <typename T, size_t N, size_t thread_count, typename Container>
+/// We dont want to support move operations since it can easily lead to UB, does
+/// more damage then good
+template <typename T>
+concept ValidContainer =
+    !std::copyable<T> && requires(T container, T element, T type,
+                                  std::size_t index, std::span<const T> other) {
+      container.copy_elements(other);
+      container.size();
+      container.end();
+      container.begin();
+      container.cend();
+      container.cbegin();
+      container.rbegin();
+      container.rend();
+      container.crbegin();
+      container.crend();
+      container.read(index);
+      container.write(index, element);
+      { container[index] } -> std::same_as<typename T::reference>;
+    };
+
+template <typename T, size_t N, size_t thread_count, typename ValidContainer>
 class MpscQueue {
-  static_assert(thread_count <= 64 && thread_count >= 0);
+  static_assert(thread_count <= 64 && thread_count > 0);
   static_assert((thread_count & (thread_count - 1)) == 0);
   static_assert((N & (N - 1)) == 0);
 
-  using Token = ProducerToken<Container>;
+  using Token = ProducerToken<ValidContainer>;
 
 public:
   using value_type = T;
   using pointer = T *;
-  using iterator = pointer;
-  using const_iterator = const iterator;
   using refrence = T &;
-  /// reverse iterators??
+  using Iterator = pointer;
+  using const_Iterator = const Iterator;
+  using reverse_iterator = std::reverse_iterator<Iterator>;
+  using const_reverse_iterator = std::reverse_iterator<const Iterator>;
 
   MpscQueue() { Initialization(); }
 
-  /// TODO:
-  ///  c-style construction, add requiers that makes M neeed to be smaller then
-  ///  blocksize
   template <size_t M>
     requires(M < N / thread_count)
   MpscQueue(const T (&array)[M]) {
@@ -191,51 +258,49 @@ public:
   }
 
   MpscQueue(MpscQueue &&other) = delete;
-  MpscQueue &operator=(MpscQueue other) = delete;
+  MpscQueue &operator=(MpscQueue &&other) = delete;
   MpscQueue(const MpscQueue &other) = delete;
   MpscQueue &operator=(const MpscQueue &other) = delete;
 
-  /// TODO: Implement destrucor properly, first the ringbuffer. Do i need to
-  /// call it here? surley not??
   ~MpscQueue() = default;
 
-  /// TODO: push from other container
-  ///  UB-land if other is bigger then sub-queue
   void enqueue_from_container(std::span<const T> other_container,
-                              Token &token) {
+                              const Token &token) {
     assert(other_container.size() < N / thread_amount);
     for (auto elememt : other_container) {
       enqueue(elememt, token);
     }
   }
 
-  template <typename U> void enqueue(U &&item, Token &token) {
-    assert(!full(token));
+  template <typename U> void enqueue(U &&item, const Token &token) {
+    assert(!is_full(token));
     try_enqueue_impl(token, std::forward<U>(item));
   }
 
-  template <typename U> bool try_enqueue(U &&item, Token &token) {
+  template <typename U> bool try_enqueue(U &&item, const Token &token) {
     return try_enqueue_impl(token, std::forward<U>(item));
   }
 
-  template <typename U> void dequeue(U &item, Token &token) {
-    assert(!empty(token));
+  template <typename U> void dequeue(U &item, const Token &token) {
+    assert(!is_empty(token));
     try_dequeue_impl(token, item);
   }
 
-  template <typename U> bool try_dequeue(U &item, Token &token) {
+  template <typename U> bool try_dequeue(U &item, const Token &token) {
     return try_dequeue_impl(token, item);
   }
 
   /// batch enqueue
   /// try version has runtime checks, non-try has assertion and clear commented
   /// expectation
-  template <typename... U> void batch_enqueue(Token &token, U &&...items) {
+  template <typename... U>
+  void batch_enqueue(const Token &token, U &&...items) {
     assert(sizeof...(U) <= block_size(token) - space_taken(token) - 1);
     (try_enqueue_impl(token, std::forward<U>(items)), ...);
   }
 
-  template <typename... U> bool try_batch_enqueue(Token &token, U &&...items) {
+  template <typename... U>
+  bool try_batch_enqueue(const Token &token, U &&...items) {
     if (sizeof...(U) <= block_size(token) - space_taken(token) - 1) {
       return (try_enqueue_impl(token, std::forward<U>(items)), ...);
     }
@@ -243,12 +308,13 @@ public:
     return false;
   }
 
-  template <typename... U> void batch_dequeue(Token &token, U &...items) {
+  template <typename... U> void batch_dequeue(const Token &token, U &...items) {
     assert(sizeof...(U) <= space_taken(token));
     (try_dequeue_impl(token, items), ...);
   }
 
-  template <typename... U> bool try_batch_dequeue(Token &token, U &...items) {
+  template <typename... U>
+  bool try_batch_dequeue(const Token &token, U &...items) {
     if (sizeof...(U) <= space_taken(token)) {
       (try_dequeue_impl(token, items), ...);
 
@@ -259,7 +325,7 @@ public:
   }
 
   /// TODO: Optimize this, i.e use the locals
-  bool full(const Token &token) {
+  bool is_full(const Token &token) {
     auto write = token.slot->producer.write_idx.load(std::memory_order_acquire);
     auto read = token.slot->consumer.read_idx.load(std::memory_order_acquire);
 
@@ -270,14 +336,15 @@ public:
 
     return next_write == read;
   }
-  bool empty(const Token &token) {
+
+  bool is_empty(const Token &token) {
     return token.slot->consumer.read_idx.load(std::memory_order_acquire) ==
            token.slot->producer.write_idx.load(std::memory_order_acquire);
   }
 
   constexpr size_t size() const noexcept { return container.size(); }
 
-  constexpr size_t block_size(Token &token) const {
+  constexpr size_t block_size(const Token &token) const {
     auto begin = token.slot->begin;
     auto end = token.slot->end;
     return end - begin;
@@ -301,25 +368,58 @@ public:
     return Token(this->container, slots[index]);
   }
 
-  refrence operator[](size_t index, Token &token) noexcept {
+  /// NOTE: Same amount of thread count
+  /// Has to have the same size, type and thread amount, thats implied by the
+  /// MpscQueue (lhs, rhs) as arguments
+  friend void swap(MpscQueue &lhs, MpscQueue &rhs) noexcept {
+    using std::swap;
+    swap(lhs.container, rhs.container);
+    swap(lhs.map, rhs.map);
+    swap(lhs.slots, rhs.slots);
+  }
+
+  refrence operator[](size_t index, const Token &token) noexcept {
     auto size = token.slot->end - token.slot->begin;
     assert(index < size);
     return container[token.slot->begin + index];
   }
 
-  refrence operator[](size_t index, Token &token) const noexcept {
+  refrence operator[](size_t index, const Token &token) const noexcept {
     auto size = token.slot->end - token.slot->begin;
     assert(index < size);
     return container[token.slot->begin + index];
   }
 
-  /// begin and end, using the Ringbuffers end and begin
-  /// reverse??
+  /// NOTE: Have to be very carefull when using these
+  Iterator begin(const Token &token) {
+    return container.begin() + token.slot->begin;
+  }
+
+  Iterator end(const Token &token) {
+    return container.begin() + token.slot->end;
+  }
+
+  const_Iterator cbegin(const Token &token) const { return begin(token); }
+  const_Iterator cend(const Token &token) const { return end(token); }
+
+  reverse_iterator rbegin(const Token &token) {
+    return reverse_iterator(end(token));
+  }
+  reverse_iterator rend(const Token &token) {
+    return reverse_iterator(begin(token));
+  }
+
+  const_reverse_iterator crbegin(const Token &token) const {
+    return const_reverse_iterator(cend(token));
+  }
+  const_reverse_iterator crend(const Token &token) const {
+    return const_reverse_iterator(cbegin(token));
+  }
 
 private:
   template <typename U>
     requires std::is_convertible_v<U, T>
-  bool try_enqueue_impl(Token &token, U &&item) {
+  bool try_enqueue_impl(const Token &token, U &&item) {
     auto write = token.slot->producer.write_idx.load(std::memory_order_relaxed);
     auto size = token.slot->end - token.slot->begin;
     auto next_write =
@@ -343,7 +443,7 @@ private:
   template <typename U>
     requires std::is_convertible_v<U, T> &&
              (!std::is_const_v<std::remove_reference<U>>)
-  bool try_dequeue_impl(Token &token, U &item) {
+  bool try_dequeue_impl(const Token &token, U &item) {
     auto read = token.slot->consumer.read_idx.load(std::memory_order_relaxed);
 
     if (read == token.slot->producer.local_write) {
@@ -366,7 +466,7 @@ private:
 
   /// tell's how much space is beign taken up in said sub-queue
   /// Current solution is linear one O(N)
-  size_t space_taken(Token &token) {
+  size_t space_taken(const Token &token) {
     size_t producer{
         token.slot->producer.write_idx.load(std::memory_order_acquire)};
     size_t consumer{
@@ -420,6 +520,6 @@ private:
   Bitmap map{};
 
   /// ringbuffer
-  Container container{};
+  ValidContainer container{};
 };
 } // namespace v3
