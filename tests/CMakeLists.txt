@@ -10,7 +10,10 @@ FetchContent_Declare(
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
+find_package(TBB REQUIRED)
+
 target_link_libraries(test_exe PRIVATE
 experimental
 GTest::gtest_main
+TBB::tbb
 )
