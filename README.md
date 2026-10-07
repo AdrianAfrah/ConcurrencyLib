@@ -5,7 +5,7 @@ The data-structure can be thought of as a Organized container for data needed to
 
 So as you can see, the implementation is meant to be effective but yet remain flexible. 
 
-#Features 
+# Features 
 So the main feature was the fact of how flexible but yet ease of use this design provided. To give a more visual picture of how it's intended to be used a visual presentation is given below. 
 
 
@@ -15,11 +15,20 @@ The data-structure also allows for index accessing (which should be done careful
 
 And the reason for that is the fact that the queue is implemented using a power of two, this is to gain performance (not using modulo). 
 
+# Usage 
+You might wonder, well how do I go about using this magical structure? It's very, very simple. I'll lay it out in a fool proof 2 step process then some code examples below. 
 
-#Prerequisits 
+STEP'S
+  1. Decide the size (must be power of two!!) and also the amount of threads (which then divides the container by that amount).
+  2. Create a token to access said block, the token must be used to pop, push, get the size and almost any other function.
+
+# Examples
+Code examples
+  
+# Prerequisits
 Now if you have gotten this far you might think, wow, this sounds to good to be true! Which is in fact the case :(. Jokes aside, to use this data-structure you need C++ 23 and above. 
 
-#Installation 
+# Installation 
 - CMAKE way 
 
 - Other way
