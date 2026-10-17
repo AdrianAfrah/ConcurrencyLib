@@ -3,7 +3,7 @@ A high performant, cross platform multiple-producer-single-consumer queue. This 
 
 The data-structure can be thought of as a Organized container for data needed to be processed. The idea of the design was to give freedom to the user (you). Even the choice on which algorithm to use when the data-structure is used as a Mpsc-queue has been left in the hands of the user.
 
-So as you can see, the implementation is meant to be effective but yet remain flexible. 
+The implementation is meant to be effective but yet remain flexible. 
 
 # Features 
 So the main feature was the fact of how flexible but yet ease of use this design provided, and of course the performance. To give a more visual picture of how it's intended to be used a visual presentation is given below. 
