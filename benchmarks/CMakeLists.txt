@@ -1,4 +1,4 @@
-add_executable(benchmark_exe v1_gbm.cpp)
+add_executable(benchmark_exe v3_gbm.cpp)
 
 add_compile_options(
   -Wall
@@ -33,7 +33,14 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/dakingffo/MPSC_queue.git
 )
 
-FetchContent_MakeAvailable(mpsc_queue concurrentqueue)
+#follys queue
+FetchContent_Declare(
+  folly
+  GIT_REPOSITORY https://github.com/facebook/folly.git
+  GIT_TAG main
+)
+
+FetchContent_MakeAvailable(mpsc_queue concurrentqueue folly)
 
 FetchContent_GetProperties(mpsc_queue)
 FetchContent_GetProperties(concurrentqueue)
@@ -47,4 +54,5 @@ target_link_libraries(benchmark_exe PRIVATE
 experimental
 benchmark::benchmark
 atomic
+Folly::folly
 )
