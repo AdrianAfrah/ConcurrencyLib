@@ -6,7 +6,7 @@ The data-structure can be thought of as a Organized container for data needed to
 So as you can see, the implementation is meant to be effective but yet remain flexible. 
 
 # Features 
-So the main feature was the fact of how flexible but yet ease of use this design provided. To give a more visual picture of how it's intended to be used a visual presentation is given below. 
+So the main feature was the fact of how flexible but yet ease of use this design provided, and of course the performance. To give a more visual picture of how it's intended to be used a visual presentation is given below. 
 
 
 - Picture
@@ -22,11 +22,35 @@ STEP'S
   1. Decide the size (must be power of two!!) and also the amount of threads (which then divides the container by that amount).
   2. Create a token to access said block, the token must be used to pop, push, get the size and almost any other function.
 
-# Examples
-Code examples
+# Good to know
+The data structure is templated and requiers AT LEAST two arguments, those are the type (T) and the size (N). The thread_count is defaulted to 1 and the underlying container is defaulted to the pre-implemented RingBuffer. 
+
+So if you want you could play around with these but the size has to be a power of two, thread count cannot be more than 64 and container has to have some functionality implemented to pass as a "Valid Container".
+
+# Code Examples
+```cpp
+#include<..>
+
+int main(){
+  v3::MpscQueue<int, 16> Queue{};
+  auto token = Queue.registerBlock();
+
+   for (int i{}; i < 10; ++i) {
+    Queue.try_enqueue(i, token);
+  }
+
+  int temp{};
+  for(int i{}; i < 10; ++i){
+    Queue.try_dequeue(temp, token);
+  }
+
+  return 0;
+}
+```
   
 # Prerequisits
-Now if you have gotten this far you might think, wow, this sounds to good to be true! Which is in fact the case :(. Jokes aside, to use this data-structure you need C++ 23 and above. 
+- CMAKE 3.20
+- C++23
 
 # Installation 
 - CMAKE way 
