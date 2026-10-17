@@ -35,7 +35,7 @@ int main(){
   v3::MpscQueue<int, 16> Queue{};
   auto token = Queue.registerBlock();
 
-   for (int i{}; i < 10; ++i) {
+  for (int i{}; i < 10; ++i) {
     Queue.try_enqueue(i, token);
   }
 
