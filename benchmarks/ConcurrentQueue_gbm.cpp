@@ -1,7 +1,7 @@
+#include "Mpscq.h"
 #include "benchmark/benchmark.h"
 #include "concurrentqueue.h"
 #include "include/daking/MPSC_queue.hpp"
-#include "v3.h"
 #include <atomic>
 #include <cmath>
 #include <folly/ProducerConsumerQueue.h>
@@ -13,7 +13,7 @@
 /// TODO: Fix the token issue
 
 /// Will be tested in a spscq manner, hence only utilizing one thread
-template <typename ConcurrentQueue = v3::MpscQueue<int, 2048>>
+template <typename ConcurrentQueue = Utils::MpscQueue<int, 2048>>
 class Queue : public benchmark::Fixture {
 public:
   using Token = decltype(std::declval<ConcurrentQueue>().registerBlock());

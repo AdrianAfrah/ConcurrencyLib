@@ -1,4 +1,4 @@
-#include "v3.h"
+#include "Mpscq.h"
 #include "gtest/gtest.h"
 #include <array>
 #include <cstddef>
@@ -16,9 +16,9 @@
 
 /// We'll start by using 1 thread, just to make debugging easier along the way
 template <typename T, size_t N = 16, size_t thread_count = 1>
-class MpscTestV3 : public ::testing::Test {
+class MpscTestUtils : public ::testing::Test {
 public:
-  using queue = v3::MpscQueue<T, N, thread_count>;
+  using queue = Utils::MpscQueue<T, N, thread_count>;
   queue Mqueue{};
 };
 
@@ -28,30 +28,30 @@ public:
 /// =================================================================
 
 template <typename T, size_t N = 16, size_t thread_count = 4>
-class MpscTestMultipleProducersV3 : public ::testing::Test {
+class MpscTestMultipleProducersUtils : public ::testing::Test {
 public:
-  using queue = v3::MpscQueue<T, N, thread_count>;
+  using queue = Utils::MpscQueue<T, N, thread_count>;
   queue Mqueue{};
 };
 
-using IntegerMpscqTestV3 = MpscTestV3<int>;
-using IntegerMpscq_M_TestV3 = MpscTestMultipleProducersV3<int>;
+using IntegerMpscqTestUtils = MpscTestUtils<int>;
+using IntegerMpscq_M_TestUtils = MpscTestMultipleProducersUtils<int>;
 
 /// TODO: Add a stress-test at the end (make sure it's more then one thread)
 /// TODO: Add test for enqueue and dequeue
-TEST_F(IntegerMpscqTestV3, Construction) {
+TEST_F(IntegerMpscqTestUtils, Construction) {
   auto token = Mqueue.registerBlock();
   EXPECT_EQ(Mqueue.size(), 16);
   EXPECT_TRUE(Mqueue.is_empty(token));
   EXPECT_FALSE(Mqueue.is_full(token));
 }
 
-TEST_F(IntegerMpscqTestV3, is_empty) {
+TEST_F(IntegerMpscqTestUtils, is_empty) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.is_empty(token));
 }
 
-TEST_F(IntegerMpscq_M_TestV3, is_emptyMultipleProducers) {
+TEST_F(IntegerMpscq_M_TestUtils, is_emptyMultipleProducers) {
   std::thread producer_one{};
   std::thread producer_two{};
   std::thread producer_three{};
@@ -86,7 +86,7 @@ TEST_F(IntegerMpscq_M_TestV3, is_emptyMultipleProducers) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, is_full) {
+TEST_F(IntegerMpscqTestUtils, is_full) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.is_empty(token));
 
@@ -99,7 +99,7 @@ TEST_F(IntegerMpscqTestV3, is_full) {
 
 /// FIXME: Add compatibilty for msvc
 /// FIXME: Illegal instruction
-TEST_F(IntegerMpscq_M_TestV3, is_fullMultipleProducer) {
+TEST_F(IntegerMpscq_M_TestUtils, is_fullMultipleProducer) {
   std::thread producer_one{};
   std::thread producer_two{};
   std::thread producer_three{};
@@ -163,7 +163,7 @@ TEST_F(IntegerMpscq_M_TestV3, is_fullMultipleProducer) {
 }
 
 /// Non-is_full scenario
-TEST_F(IntegerMpscqTestV3, Non_is_full_queue) {
+TEST_F(IntegerMpscqTestUtils, Non_is_full_queue) {
   auto token = Mqueue.registerBlock();
 
   EXPECT_TRUE(Mqueue.is_empty(token));
@@ -176,7 +176,7 @@ TEST_F(IntegerMpscqTestV3, Non_is_full_queue) {
 }
 
 /// Look at the internal split, does it look the way we want it to??
-TEST_F(IntegerMpscq_M_TestV3, Non_is_full_Multiproducers_queue) {
+TEST_F(IntegerMpscq_M_TestUtils, Non_is_full_Multiproducers_queue) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -216,7 +216,7 @@ TEST_F(IntegerMpscq_M_TestV3, Non_is_full_Multiproducers_queue) {
 }
 
 /// try_dequeue
-TEST_F(IntegerMpscqTestV3, PopOperation) {
+TEST_F(IntegerMpscqTestUtils, PopOperation) {
   auto token = Mqueue.registerBlock();
 
   EXPECT_TRUE(Mqueue.is_empty(token));
@@ -250,7 +250,7 @@ TEST_F(IntegerMpscqTestV3, PopOperation) {
 }
 
 /// MultipleProdcer try_dequeue
-TEST_F(IntegerMpscq_M_TestV3, MultipleProdcerPopOperation) {
+TEST_F(IntegerMpscq_M_TestUtils, MultipleProdcerPopOperation) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -336,7 +336,7 @@ TEST_F(IntegerMpscq_M_TestV3, MultipleProdcerPopOperation) {
 }
 
 /// try_enqueue
-TEST_F(IntegerMpscqTestV3, PushOperation) {
+TEST_F(IntegerMpscqTestUtils, PushOperation) {
   auto token = Mqueue.registerBlock();
 
   EXPECT_TRUE(Mqueue.is_empty(token));
@@ -350,7 +350,7 @@ TEST_F(IntegerMpscqTestV3, PushOperation) {
 }
 
 /// MultipleProdcer try_enqueue
-TEST_F(IntegerMpscq_M_TestV3, MultipleProdcerPushOperation) {
+TEST_F(IntegerMpscq_M_TestUtils, MultipleProdcerPushOperation) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -395,7 +395,7 @@ TEST_F(IntegerMpscq_M_TestV3, MultipleProdcerPushOperation) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, PushThenPop) {
+TEST_F(IntegerMpscqTestUtils, PushThenPop) {
   auto token = Mqueue.registerBlock();
 
   for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
@@ -416,7 +416,7 @@ TEST_F(IntegerMpscqTestV3, PushThenPop) {
   EXPECT_FALSE(Mqueue.is_full(token));
 }
 
-TEST_F(IntegerMpscq_M_TestV3, MultipleProdPushThenPop) {
+TEST_F(IntegerMpscq_M_TestUtils, MultipleProdPushThenPop) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -471,7 +471,7 @@ TEST_F(IntegerMpscq_M_TestV3, MultipleProdPushThenPop) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, PopThenPush) {
+TEST_F(IntegerMpscqTestUtils, PopThenPush) {
   auto token = Mqueue.registerBlock();
 
   EXPECT_TRUE(Mqueue.is_empty(token));
@@ -491,7 +491,7 @@ TEST_F(IntegerMpscqTestV3, PopThenPush) {
   EXPECT_EQ(exepcted, 1);
 }
 
-TEST_F(IntegerMpscq_M_TestV3, MultipleProducerPopThenPush) {
+TEST_F(IntegerMpscq_M_TestUtils, MultipleProducerPopThenPush) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -544,7 +544,7 @@ TEST_F(IntegerMpscq_M_TestV3, MultipleProducerPopThenPush) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, PopOnis_empty) {
+TEST_F(IntegerMpscqTestUtils, PopOnis_empty) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.is_empty(token));
   EXPECT_FALSE(Mqueue.is_full(token));
@@ -553,7 +553,7 @@ TEST_F(IntegerMpscqTestV3, PopOnis_empty) {
   EXPECT_FALSE(Mqueue.try_dequeue(temp, token));
 }
 
-TEST_F(IntegerMpscq_M_TestV3, MultipleProducerPopOnis_empty) {
+TEST_F(IntegerMpscq_M_TestUtils, MultipleProducerPopOnis_empty) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -584,7 +584,7 @@ TEST_F(IntegerMpscq_M_TestV3, MultipleProducerPopOnis_empty) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, PushOnis_full) {
+TEST_F(IntegerMpscqTestUtils, PushOnis_full) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.is_empty(token));
   EXPECT_FALSE(Mqueue.is_full(token));
@@ -599,7 +599,7 @@ TEST_F(IntegerMpscqTestV3, PushOnis_full) {
   EXPECT_FALSE(Mqueue.try_enqueue(temp, token));
 }
 
-TEST_F(IntegerMpscq_M_TestV3, MulitpleProducerPushOnis_full) {
+TEST_F(IntegerMpscq_M_TestUtils, MulitpleProducerPushOnis_full) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -642,7 +642,7 @@ TEST_F(IntegerMpscq_M_TestV3, MulitpleProducerPushOnis_full) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, WrapAround) {
+TEST_F(IntegerMpscqTestUtils, WrapAround) {
   auto token = Mqueue.registerBlock();
 
   EXPECT_TRUE(Mqueue.is_empty(token));
@@ -672,7 +672,7 @@ TEST_F(IntegerMpscqTestV3, WrapAround) {
   EXPECT_EQ((Mqueue[0, token]), second);
 }
 
-TEST_F(IntegerMpscq_M_TestV3, MultipleProducerWrapAround) {
+TEST_F(IntegerMpscq_M_TestUtils, MultipleProducerWrapAround) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -736,7 +736,7 @@ TEST_F(IntegerMpscq_M_TestV3, MultipleProducerWrapAround) {
 }
 
 /// Proof that the datastructure can be used a classic SPSCQ
-TEST_F(IntegerMpscqTestV3, SPSCQ_TEST) {
+TEST_F(IntegerMpscqTestUtils, SPSCQ_TEST) {
   std::thread producer{};
   std::thread consumer{};
 
@@ -791,10 +791,10 @@ TEST_F(IntegerMpscqTestV3, SPSCQ_TEST) {
 /// Note that for this test it's more about the core scheduling mecahnims rahter
 /// then implmenting real time intervalls, not relevant for the test
 
-using Type = v3::ProducerToken<v3::RingBuffer<int, 16>>;
+using Type = Utils::ProducerToken<Utils::RingBuffer<int, 16>>;
 
 /// FIXME: For some reason with pow of 2 it has infinit loop
-TEST_F(IntegerMpscq_M_TestV3, MPSCQ_TEST) {
+TEST_F(IntegerMpscq_M_TestUtils, MPSCQ_TEST) {
   std::thread producer_one{};
   std::thread producer_two{};
   std::thread consumer{};
@@ -896,7 +896,7 @@ TEST_F(IntegerMpscq_M_TestV3, MPSCQ_TEST) {
 }
 
 /// The bulk try_dequeue/try_enqueue test....
-TEST_F(IntegerMpscqTestV3, Try_batch_enqueue_test) {
+TEST_F(IntegerMpscqTestUtils, Try_batch_enqueue_test) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.is_empty(token));
 
@@ -910,7 +910,7 @@ TEST_F(IntegerMpscqTestV3, Try_batch_enqueue_test) {
   EXPECT_TRUE(Mqueue.is_full(token));
 }
 
-TEST_F(IntegerMpscq_M_TestV3, Try_batch_enqueue_test_M) {
+TEST_F(IntegerMpscq_M_TestUtils, Try_batch_enqueue_test_M) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -941,7 +941,7 @@ TEST_F(IntegerMpscq_M_TestV3, Try_batch_enqueue_test_M) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, Try_batch_dequeue_test) {
+TEST_F(IntegerMpscqTestUtils, Try_batch_dequeue_test) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.is_empty(token));
 
@@ -965,7 +965,7 @@ TEST_F(IntegerMpscqTestV3, Try_batch_dequeue_test) {
   EXPECT_EQ(num_five, 5);
 }
 
-TEST_F(IntegerMpscq_M_TestV3, Try_batch_dequeue_test_M) {
+TEST_F(IntegerMpscq_M_TestUtils, Try_batch_dequeue_test_M) {
   std::thread producer_one{};
   std::thread producer_two{};
   std::thread producer_three{};
@@ -1067,7 +1067,7 @@ TEST_F(IntegerMpscq_M_TestV3, Try_batch_dequeue_test_M) {
 /// C - style construction
 TEST(Construction, C_Style_Construction) {
   int array[] = {1, 2, 3, 4, 5, 6};
-  v3::MpscQueue<int, 16> Queue{array};
+  Utils::MpscQueue<int, 16> Queue{array};
 
   auto token = Queue.registerBlock();
 
@@ -1082,7 +1082,7 @@ TEST(Construction, C_Style_Construction) {
 }
 
 /// Push from another container funtionality
-TEST_F(IntegerMpscqTestV3, Enqueue_from_other_container) {
+TEST_F(IntegerMpscqTestUtils, Enqueue_from_other_container) {
   auto token = Mqueue.registerBlock();
   EXPECT_TRUE(Mqueue.is_empty(token));
 
@@ -1099,7 +1099,7 @@ TEST_F(IntegerMpscqTestV3, Enqueue_from_other_container) {
 }
 
 /// Push from another container funtionality
-TEST_F(IntegerMpscq_M_TestV3, Enqueue_from_other_container_M) {
+TEST_F(IntegerMpscq_M_TestUtils, Enqueue_from_other_container_M) {
   std::thread producer_one{};
   std::thread producer_two{};
   std::thread producer_three{};
@@ -1162,7 +1162,7 @@ TEST_F(IntegerMpscq_M_TestV3, Enqueue_from_other_container_M) {
   }
 }
 
-TEST_F(IntegerMpscq_M_TestV3, Begin_and_end_test) {
+TEST_F(IntegerMpscq_M_TestUtils, Begin_and_end_test) {
   auto token_one = Mqueue.registerBlock();
   auto token_two = Mqueue.registerBlock();
 
@@ -1192,7 +1192,7 @@ TEST_F(IntegerMpscq_M_TestV3, Begin_and_end_test) {
 }
 
 /// Test the reverse iterators
-TEST_F(IntegerMpscq_M_TestV3, rBegin_and_rend_test) {
+TEST_F(IntegerMpscq_M_TestUtils, rBegin_and_rend_test) {
   std::thread producer_one{};
   std::thread producer_two{};
 
@@ -1236,8 +1236,8 @@ TEST_F(IntegerMpscq_M_TestV3, rBegin_and_rend_test) {
   }
 }
 
-TEST_F(IntegerMpscqTestV3, Swap_Test) {
-  v3::MpscQueue<int, 16, 1> other_queue{};
+TEST_F(IntegerMpscqTestUtils, Swap_Test) {
+  Utils::MpscQueue<int, 16, 1> other_queue{};
   auto other_token = other_queue.registerBlock();
   auto token = Mqueue.registerBlock();
 
@@ -1267,7 +1267,7 @@ TEST_F(IntegerMpscqTestV3, Swap_Test) {
 /// stress-test
 /// NOTE: Once again we're taking a round robin approach where we try to be
 /// "fair"
-TEST_F(IntegerMpscq_M_TestV3, Stress_test_Mpscq) {
+TEST_F(IntegerMpscq_M_TestUtils, Stress_test_Mpscq) {
   tbb::concurrent_vector<int> c_vector{};
   std::thread producer_one{};
   std::thread producer_two{};

@@ -13,7 +13,7 @@ FetchContent_MakeAvailable(googletest)
 find_package(TBB REQUIRED)
 
 target_link_libraries(test_exe PRIVATE
-experimental
+MPSC_exe
 GTest::gtest_main
 TBB::tbb
 )
