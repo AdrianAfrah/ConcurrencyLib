@@ -1,4 +1,4 @@
-add_executable(benchmark_exe v3_gbm.cpp)
+add_executable(benchmark_exe ConcurrentQueue_gbm.cpp)
 
 add_compile_options(
   -Wall
@@ -51,7 +51,7 @@ target_include_directories(benchmark_exe PRIVATE
 )
 
 target_link_libraries(benchmark_exe PRIVATE
-experimental
+MPSC_exe
 benchmark::benchmark
 atomic
 Folly::folly
