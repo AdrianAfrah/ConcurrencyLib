@@ -5,9 +5,17 @@ project(MpscQueue LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# should only need to donwload test and bm if user wants to, only the main queue is always donwloaded
-add_subdirectory(experimental)
+option(BUILD_TESTS "Build the tests" OFF)
+option(BUILD_BENCHMARKS "Build the benchmarks" OFF)
+
+# Building test if specified
+if(BUILD_TESTS)
 add_subdirectory(tests)
+endif()
+
+# Building benchmarks if specified
+if(BUILD_BENCHMARKS)
 add_subdirectory(benchmarks)
-add_subdirectory(examples)
+endif()
+
 add_subdirectory(include)

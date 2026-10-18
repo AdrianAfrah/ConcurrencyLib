@@ -29,7 +29,7 @@ So if you want you could play around with these but the size has to be a power o
 
 # Code Examples
 ```cpp
-#include<..>
+#include "Mpscq.h"
 
 int main(){
   v3::MpscQueue<int, 16> Queue{};
@@ -53,6 +53,10 @@ int main(){
 - C++23
 
 # Installation 
-- CMAKE way 
+- CMAKE
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_COMMAND_JSON=On -DBUILD_TESTS=On -DBUILD_BENCHMARKS=On
+cmake --build build
 
-- Other way
+If you only want the queue and nothing else, then cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_COMMAND_JSON=On will suffice
+
+You can also use FetchContent if you want
