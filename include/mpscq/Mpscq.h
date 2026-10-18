@@ -451,7 +451,6 @@ public:
     return false;
   }
   ///@}
-  /// TODO: Optimize this, i.e use the locals
   /// @name Member functions
   /// @{
 
@@ -536,7 +535,6 @@ public:
     return container[token.slot->begin + index];
   }
 
-  /// NOTE: Have to be very carefull when using these
   /// Returns begin iterator for sub-queue.
   Iterator begin(const Token &token) {
     return container.begin() + token.slot->begin;

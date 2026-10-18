@@ -33,6 +33,10 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/dakingffo/MPSC_queue.git
 )
 
+# Disabled follys tests
+set(BUILD_TESTS OFF)
+set(BUILD_BENCHMARKS OFF)
+
 #follys queue
 FetchContent_Declare(
   folly

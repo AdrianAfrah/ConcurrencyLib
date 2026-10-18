@@ -10,8 +10,6 @@
 #include <thread>
 #include <utility>
 
-/// TODO: Fix the token issue
-
 /// Will be tested in a spscq manner, hence only utilizing one thread
 template <typename ConcurrentQueue = Utils::MpscQueue<int, 2048>>
 class Queue : public benchmark::Fixture {
