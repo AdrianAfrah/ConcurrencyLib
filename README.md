@@ -6,10 +6,9 @@ The data-structure can be thought of as a Organized container for data needed to
 The implementation is meant to be effective but yet remain flexible. 
 
 # Features 
-So the main feature was the fact of how flexible but yet ease of use this design provided, and of course the performance. To give a more visual picture of how it's intended to be used a visual presentation is given below. 
+So the main feature was the fact of how flexible but yet ease of use this design provided, and of course the performance. This freedom gives users the opportunity to for example prioritize a specific part of the queue (If implemented as a Mpscq). 
 
-
-- Picture
+But it does not stop there, you could also implement it as a Mpmcq, and then also there have some threads (parts of the queue) that's prioritized. These we're just a few examples of what could be done, there are many more use cases for this data-structure. 
 
 The data-structure also allows for index accessing (which should be done carefully), and it's implemented so that you don't need to think about where the token is placed to access the correct index. Just treat the index accessing as you would with any other array, just be aware of the fact that the very last slot in said token is not used. 
 
@@ -32,7 +31,7 @@ So if you want you could play around with these but the size has to be a power o
 #include "Mpscq.h"
 
 int main(){
-  v3::MpscQueue<int, 16> Queue{};
+  Utils::MpscQueue<int, 16> Queue{};
   auto token = Queue.registerBlock();
 
   for (int i{}; i < 10; ++i) {
@@ -57,6 +56,8 @@ int main(){
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_COMMAND_JSON=On -DBUILD_TESTS=On -DBUILD_BENCHMARKS=On
 cmake --build build
 
-If you only want the queue and nothing else, then cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_COMMAND_JSON=On will suffice
+If you only want the queue and nothing else, then:
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_COMMAND_JSON=On 
+will suffice
 
 You can also use FetchContent if you want
