@@ -53,7 +53,7 @@ int main(){
 
 # Installation 
 - CMAKE
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_COMMAND_JSON=On -DBUILD_TESTS=On -DBUILD_BENCHMARKS=On
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=On -DBUILD_TESTS=On -DBUILD_BENCHMARKS=On
 cmake --build build
 
 If you only want the queue and nothing else, then:
