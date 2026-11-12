@@ -3,6 +3,8 @@
 #include <atomic>
 #include <benchmark/benchmark.h>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <hdr/hdr_histogram.h>
 #include <optional>
 #include <thread>
@@ -131,18 +133,26 @@ private:
 using MPSCQ = MpscqQueue<int, 1 << 11>;
 using FOLLY = FollyQueue<int, 1 << 11>;
 
-/// FIXME: I get a segfault, so something with memory is at issue. The threads
-/// are being joined in TearDown, so my assumption is that its some issue with
-/// hdr. Will look into further with gdb
-///  record value at end of loop on both
-///  We are only "recording" the cycle for the enqueue/write operation
+bool CSV_FILE(const char *file_path, struct hdr_histogram *histogram) {
+  FILE *file = fopen(file_path, "w");
+  if (file) {
+    hdr_percentiles_print(histogram, file, 5, 1.0, CSV);
+    fclose(file);
+
+    return true;
+  }
+
+  return false;
+}
+
 BENCHMARK_DEFINE_F(MPSCQ, MPSCQ_BM)(::benchmark::State &state) {
   pinned_thread(2);
 
   int i{};
+  uint32_t aux{};
 
-  int64_t start{};
-  int64_t end{};
+  uint64_t start{};
+  uint64_t end{};
 
   for (auto _ : state) {
     _mm_lfence();
@@ -152,7 +162,7 @@ BENCHMARK_DEFINE_F(MPSCQ, MPSCQ_BM)(::benchmark::State &state) {
     /// ONLY mesuring this part:
     bool result = mpsc_queue.try_enqueue(i++, token.value());
 
-    end = __rdtscp(nullptr);
+    end = __rdtscp(&aux);
     _mm_lfence();
 
     if (!result) {
@@ -161,15 +171,19 @@ BENCHMARK_DEFINE_F(MPSCQ, MPSCQ_BM)(::benchmark::State &state) {
 
     hdr_record_value(histogram, (end - start));
   }
+
+  //   if (CSV_FILE("MPSCQ_BM_HDR", histogram))
+  //     EXIT_FAILURE;
 }
 
 BENCHMARK_DEFINE_F(FOLLY, FOLLY_BM)(::benchmark::State &state) {
   pinned_thread(2);
 
   int i{};
+  uint32_t aux{};
 
-  int64_t start{};
-  int64_t end{};
+  uint64_t start{};
+  uint64_t end{};
 
   for (auto _ : state) {
     _mm_lfence();
@@ -178,7 +192,7 @@ BENCHMARK_DEFINE_F(FOLLY, FOLLY_BM)(::benchmark::State &state) {
 
     bool result = folly_queue.write(i++);
 
-    end = __rdtscp(nullptr);
+    end = __rdtscp(&aux);
     _mm_lfence();
 
     if (!result) {
@@ -187,6 +201,9 @@ BENCHMARK_DEFINE_F(FOLLY, FOLLY_BM)(::benchmark::State &state) {
 
     hdr_record_value(histogram, (end - start));
   }
+
+  // if (CSV_FILE("FOLLY_BM_HDR", histogram))
+  //   EXIT_FAILURE;
 }
 
 BENCHMARK_REGISTER_F(MPSCQ, MPSCQ_BM)->Threads(1);
