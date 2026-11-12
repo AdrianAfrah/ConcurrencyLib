@@ -158,7 +158,6 @@ public:
   ProducerToken(Queue &queue, ProducerSlot &slot)
       : queue(&queue), slot(&slot) {}
 
-  /// Call queue->UnRegister
   ~ProducerToken() = default;
 };
 
@@ -489,6 +488,10 @@ public:
   /// Register, needs to be thread-safe since multiple threads might call it.
   /// Returns heavy error if the return value is not used, since there is no
   /// point to not use the returned token, it's essential for the Queue.
+  /// You can call registerBlock mulitple times for the same sub-queue, the
+  /// underlying pointers (slot and queue) will point to the same addresses. But
+  /// then the user is responsible for correctness, the tokens themselvs ensure
+  /// no type of thead safety.
   [[nodiscard]] Token registerBlock() {
     std::lock_guard<std::mutex> lock(registration_lock);
     size_t index{};

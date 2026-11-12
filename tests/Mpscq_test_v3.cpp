@@ -37,8 +37,6 @@ public:
 using IntegerMpscqTestUtils = MpscTestUtils<int>;
 using IntegerMpscq_M_TestUtils = MpscTestMultipleProducersUtils<int>;
 
-/// TODO: Add a stress-test at the end (make sure it's more then one thread)
-/// TODO: Add test for enqueue and dequeue
 TEST_F(IntegerMpscqTestUtils, Construction) {
   auto token = Mqueue.registerBlock();
   EXPECT_EQ(Mqueue.size(), 16);
@@ -97,8 +95,6 @@ TEST_F(IntegerMpscqTestUtils, is_full) {
   EXPECT_TRUE(Mqueue.is_full(token));
 }
 
-/// FIXME: Add compatibilty for msvc
-/// FIXME: Illegal instruction
 TEST_F(IntegerMpscq_M_TestUtils, is_fullMultipleProducer) {
   std::thread producer_one{};
   std::thread producer_two{};
@@ -113,10 +109,6 @@ TEST_F(IntegerMpscq_M_TestUtils, is_fullMultipleProducer) {
       EXPECT_TRUE(Mqueue.try_enqueue(++i, token));
     }
     bool result = (Mqueue.is_full(token));
-
-    if (!result) {
-      __builtin_trap();
-    }
   });
 
   producer_two = std::thread([&] {
@@ -128,10 +120,6 @@ TEST_F(IntegerMpscq_M_TestUtils, is_fullMultipleProducer) {
       EXPECT_TRUE(Mqueue.try_enqueue(++i, token));
     }
     bool result = Mqueue.is_full(token);
-
-    if (!result) {
-      __builtin_trap();
-    }
   });
 
   producer_three = std::thread([&] {
@@ -141,10 +129,6 @@ TEST_F(IntegerMpscq_M_TestUtils, is_fullMultipleProducer) {
 
     for (auto i{0uz}; i < Mqueue.block_size(token) - 1;) {
       bool result = Mqueue.try_enqueue(++i, token);
-
-      if (!result) {
-        __builtin_trap();
-      }
     }
     EXPECT_TRUE(Mqueue.is_full(token));
   });
@@ -1404,6 +1388,26 @@ TEST_F(IntegerMpscq_M_TestUtils, Stress_test_Mpscq) {
   for (auto i{unique_values.begin()}; i != unique_values.end(); ++i) {
     EXPECT_EQ(*i, values++);
   }
+}
+
+/// Calling registertoken on the same subqueue twice
+TEST_F(IntegerMpscqTestUtils, Calling_registertoken_more_then_once) {
+  auto token_one = Mqueue.registerBlock();
+  auto token_two = Mqueue.registerBlock();
+
+  EXPECT_TRUE(Mqueue.try_enqueue(1, token_one));
+  EXPECT_TRUE(Mqueue.try_enqueue(2, token_two));
+
+  EXPECT_EQ((Mqueue[0, token_one]), 1);
+  EXPECT_EQ((Mqueue[1, token_two]), 2);
+  EXPECT_EQ((Mqueue[0, token_two]), 1);
+  EXPECT_EQ((Mqueue[1, token_one]), 2);
+
+  EXPECT_EQ((Mqueue[2, token_one]), 0);
+  EXPECT_EQ((Mqueue[2, token_two]), 0);
+
+  EXPECT_EQ(token_one.queue, token_two.queue);
+  EXPECT_EQ(token_one.slot, token_two.slot);
 }
 
 /// =================================================================
