@@ -46,7 +46,55 @@ int main(){
   return 0;
 }
 ```
-  
+
+Now to the interesting part of trying index-access. For that we need two things, the first is the index we want to "get into" (as with any other data-structure such as array,vector etc). The second thing is the token, which tell's us which sub-queue to work in. The following code shown down below should help with getting the gist of it. 
+
+```cpp
+#include "Mpscq.h"
+
+int main(){
+  Utils::MpscQueue<int, 16> Queue{};
+  auto token = Queue.registerBlock();
+
+  /// look at test file for inspo
+
+  return 0;
+}
+```
+
+# Perfomance and optimization 
+
+Here are the meassuremnts taken from the Concurrent_queue_gbm.cpp benchmark BEFORE any initial optimization. So this result is based soley on the design chosen from start. Before going any deeper it's worth mentioning that cpus are not pinned in this benchmark (but they are in Latency_gbm.cpp) and also that the comparison to Moody-camel is not really fair since it's only a MpscQueue. But none the less here are the results: 
+
+
+Running ./build/benchmarks/benchmark_exe
+Run on (4 X 3100 MHz CPU s)
+CPU Caches:
+  L1 Data 32 KiB (x2)
+  L1 Instruction 32 KiB (x2)
+  L2 Unified 256 KiB (x2)
+  L3 Unified 3072 KiB (x1)
+Load Average: 0.45, 0.44, 0.38
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+---------------------------------------------------------------------------------------
+Benchmark                                             Time             CPU   Iterations
+---------------------------------------------------------------------------------------
+Queue_2kb/Queue_2kb_BM/threads:1                   6.81 ns         6.81 ns    100971995
+Folly_Queue_2kb/Folly_Queue_2kb_BM/threads:1       2.64 ns         2.63 ns    263364526
+Moody_Queue/Moody_Queue_BM/threads:1               37.2 ns         37.2 ns     18700810
+
+We can see that's it still far off from follys implementation, before goign any furhter a (pre-optimized) flame-graph will be given here down below. 
+
+The first one is only for cycles: 
+
+
+This one is for the cache-misses:
+
+
+Here is the benchmark using perf c2c to find any cache related problems, since they are common. 
+
+
+
 # Prerequisits
 - CMAKE 3.20
 - C++23

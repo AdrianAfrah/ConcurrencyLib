@@ -1,16 +1,18 @@
 cmake_minimum_required(VERSION 3.15)
 project(MPSCQ CXX)
 
-add_compile_options(
-  -Wall
-  -Wextra
-  -Wconversion
-  -O3
-  -march=native
-)
-#this wortked now try to incorporate folly
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_compile_options(
+        -Wall
+        -Wextra
+        -Wconversion
+        -O3
+        -march=native
+        -ggdb
+    )
+endif()
+#Add now flags for windows...
 
-# 1. Define your two independent executables
 add_executable(benchmark_exe ConcurrentQueue_gbm.cpp)
 add_executable(Latency_exe Latency_gbm.cpp)
 
@@ -26,7 +28,7 @@ set(HDR_HISTOGRAM_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(HDR_LOG_REQUIRED "DISABLED" CACHE STRING "" FORCE)
 FetchContent_MakeAvailable(hdrhistogram)
 
-# 2. Google Benchmark
+# Google Benchmark
 FetchContent_Declare(
     googlebenchmark
     URL https://github.com/google/benchmark/archive/refs/tags/v1.9.1.zip
@@ -35,13 +37,13 @@ FetchContent_Declare(
 set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googlebenchmark)
 
-# 3. moodycamel ConcurrentQueue
+# moodycamel ConcurrentQueue
 FetchContent_Declare(
     concurrentqueue
     URL https://github.com/cameron314/concurrentqueue/archive/refs/tags/v1.0.5.zip
 )
 
-# 4. dakingffo MPSC_queue
+# dakingffo MPSC_queue
 FetchContent_Declare(
     mpsc_queue
     GIT_REPOSITORY https://github.com/dakingffo/MPSC_queue.git
@@ -51,20 +53,22 @@ set(BUILD_TESTS OFF)
 set(BUILD_BENCHMARKS OFF)
 FetchContent_Declare(
   folly
-  GIT_REPOSITORY https://github.com/facebook/folly.git
-  GIT_TAG main
+  URL https://github.com/meta/folly/archive/refs/tags/v2026.10.26.00.zip
 )
 
-FetchContent_MakeAvailable(mpsc_queue concurrentqueue folly)
+option(TRACY_ENABLE "Enable profiling" ON)
 
-# Alias HdrHistogram target from Folly's internal build tree
-# if(TARGET hdr_histogram_static AND NOT TARGET hdr_histogram)
-#   add_library(hdr_histogram ALIAS hdr_histogram_static)
-# endif()
-#
+FetchContent_Declare(
+  Tracy 
+  URL https://github.com/wolfpld/tracy/archive/refs/tags/v0.15.0.zip
+)
+
+FetchContent_MakeAvailable(mpsc_queue concurrentqueue folly Tracy)
+
 FetchContent_GetProperties(mpsc_queue)
 FetchContent_GetProperties(concurrentqueue)
 FetchContent_GetProperties(folly)
+FetchContent_GetProperties(Tracy)
 
 # --- Configure benchmark_exe ---
 target_include_directories(benchmark_exe PRIVATE
@@ -84,6 +88,7 @@ target_include_directories(Latency_exe PRIVATE
     ${mpsc_queue_SOURCE_DIR}
     ${concurrentqueue_SOURCE_DIR}
     ${hdrhistogram_SOURCE_DIR}/src
+    ${Tracy_SOURCE_DIR}
 )
 
 target_link_libraries(Latency_exe PRIVATE
@@ -92,4 +97,5 @@ target_link_libraries(Latency_exe PRIVATE
     atomic
     Folly::folly
     hdr_histogram_static
+    Tracy::TracyClient
 )

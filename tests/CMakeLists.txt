@@ -1,4 +1,4 @@
-add_executable(test_exe Mpscq_test_v3.cpp)
+add_executable(test_exe Mpscq_test.cpp)
 
 # GoogleTest
 include(FetchContent)
