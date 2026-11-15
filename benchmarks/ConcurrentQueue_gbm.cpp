@@ -1,7 +1,6 @@
 #include "Mpscq.h"
 #include "benchmark/benchmark.h"
 #include "concurrentqueue.h"
-#include "include/daking/MPSC_queue.hpp"
 #include <atomic>
 #include <cmath>
 #include <folly/ProducerConsumerQueue.h>
@@ -9,6 +8,13 @@
 #include <sys/stat.h>
 #include <thread>
 #include <utility>
+
+///=========================================================================
+/// None of the tests will be in the form of a multi-producer-mulit-consumer
+/// since the efficeny/performance will instead shift the focus to the
+/// chosen algorithm (i.e round-robin, prioritizing a specefic thread etc).
+/// So for all benchmarks the testing will be with a spsc approach.
+///=========================================================================
 
 /// Will be tested in a spscq manner, hence only utilizing one thread
 template <typename ConcurrentQueue = Utils::MpscQueue<int, 2048>>
