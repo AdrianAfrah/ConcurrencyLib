@@ -1,12 +1,12 @@
 # Overview
-A high performant, cross platform multiple-producer-single-consumer queue. This is what the MAIN use case is, but the use case for the data-structure can be much more than just a simple Mpsc-queue. The design of the structure makes it possible to use the data-structure as a single producer queue as well. 
+A high performant, cross platform concurrency library. It's a statically configurable providing specialized queue infrastructure, designed for low-latency workloads.
 
-The data-structure can be thought of as a Organized container for data needed to be processed. The idea of the design was to give freedom to the user (you). Even the choice on which algorithm to use when the data-structure is used as a Mpsc-queue has been left in the hands of the user.
+The data-structure can be thought of as a Organized container for data needed to be processed. The idea of the design was to give freedom to the user (you). Even the choice on which algorithm to use when the data-structure is used as a Mpmc-queue (any type of multi-producer/consumer) has been left in the hands of the user. 
 
 The implementation is meant to be effective but yet remain flexible. 
 
 # Features 
-So the main feature was the fact of how flexible but yet ease of use this design provided, and of course the performance. This freedom gives users the opportunity to for example prioritize a specific part of the queue (If implemented as a Mpscq). 
+So the main feature was the fact of how flexible but yet ease of use this design provided, and of course the performance. This freedom gives users the opportunity to for example prioritize a specific part of the sub-queue (If implemented as a Mpscq). 
 
 But it does not stop there, you could also implement it as a Mpmcq, and then also there have some threads (parts of the queue) that's prioritized. These we're just a few examples of what could be done, there are many more use cases for this data-structure. 
 
@@ -83,15 +83,46 @@ Queue_2kb/Queue_2kb_BM/threads:1                   6.81 ns         6.81 ns    10
 Folly_Queue_2kb/Folly_Queue_2kb_BM/threads:1       2.64 ns         2.63 ns    263364526
 Moody_Queue/Moody_Queue_BM/threads:1               37.2 ns         37.2 ns     18700810
 
-We can see that's it still far off from follys implementation, before goign any furhter a (pre-optimized) flame-graph will be given here down below. 
+We can see that's it still far off from folly's implementation, before going any further a (pre-optimized) flame-graph will be given here down below. 
 
 The first one is only for cycles: 
+
+<img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-05-38" src="https://github.com/user-attachments/assets/068ef778-5015-4bc7-83c4-29da3a0fbaf6" />
 
 
 This one is for the cache-misses:
 
+<img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-27-41" src="https://github.com/user-attachments/assets/2a801ce8-f5bf-44a7-8d98-ecc5081c8668" />
 
-Here is the benchmark using perf c2c to find any cache related problems, since they are common. 
+
+When going a little further we see that the enqueue was a bottleneck, it made up for one fifth of the time.
+
+<img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-22-46" src="https://github.com/user-attachments/assets/b1e12dd2-1150-4ec6-998f-509cd52d7c4c" />
+
+
+With perf annotate the following was discovered, writing into the queue was the bottleneck, more specifically in the Ring-Buffer which is the container: 
+
+ → call    benchmark::State::StartKeepRunning()                                                                                                                            ▒
+        │    if (BENCHMARK_BUILTIN_EXPECT(cached_ != 0, true)) return true;                                                                                                            ▒
+        │      test    %rbx,%rbx                                                                                                                                                       ▒
+        │    ↑ je      1e                                                                                                                                                              ▒
+        │      mov     %rbx,%r13                                                                                                                                                       ▒
+        │    auto size = token.slot->end - token.slot->begin;                                                                                                                          ▒
+        │    auto next_write =                                                                                                                                                         ▒
+        │    token.slot->begin + ((write - token.slot->begin + 1) & (size - 1));                                                                                                       ▒
+        │                                                                                                                                                                              ◆
+        │    if (next_write == token.slot->consumer.local_read) {                                                                                                                      ▒
+        │    token.slot->consumer.local_read =                                                                                                                                         ▒
+        │      mov     $0x1,%ebp                                                                                                                                                       ▒
+        │    ↓ jmp     64                                                                                                                                                              ▒
+        │      xchg    %ax,%ax                                                                                                                                                         ▒
+        │    assert(index >= 0);                                                                                                                                                       ▒
+  65.51 │50:   mov     %r9d,0x108(%r8,%rsi,4)                                                                                                                                          ▒
+        │    = __m & __memory_order_mask;      
+
+
+Here is perf c2c used to find deeper cache related issues.
+
 
 
 
