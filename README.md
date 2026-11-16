@@ -90,9 +90,13 @@ The first one is only for cycles:
 <img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-05-38" src="https://github.com/user-attachments/assets/068ef778-5015-4bc7-83c4-29da3a0fbaf6" />
 
 
+
+
 This one is for the cache-misses:
 
 <img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-27-41" src="https://github.com/user-attachments/assets/2a801ce8-f5bf-44a7-8d98-ecc5081c8668" />
+
+
 
 
 When going a little further we see that the enqueue was a bottleneck, it made up for one fifth of the time.
@@ -100,25 +104,13 @@ When going a little further we see that the enqueue was a bottleneck, it made up
 <img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-22-46" src="https://github.com/user-attachments/assets/b1e12dd2-1150-4ec6-998f-509cd52d7c4c" />
 
 
+
+
 With perf annotate the following was discovered, writing into the queue was the bottleneck, more specifically in the Ring-Buffer which is the container: 
 
- → call    benchmark::State::StartKeepRunning()                                                                                                                            ▒
-        │    if (BENCHMARK_BUILTIN_EXPECT(cached_ != 0, true)) return true;                                                                                                            ▒
-        │      test    %rbx,%rbx                                                                                                                                                       ▒
-        │    ↑ je      1e                                                                                                                                                              ▒
-        │      mov     %rbx,%r13                                                                                                                                                       ▒
-        │    auto size = token.slot->end - token.slot->begin;                                                                                                                          ▒
-        │    auto next_write =                                                                                                                                                         ▒
-        │    token.slot->begin + ((write - token.slot->begin + 1) & (size - 1));                                                                                                       ▒
-        │                                                                                                                                                                              ◆
-        │    if (next_write == token.slot->consumer.local_read) {                                                                                                                      ▒
-        │    token.slot->consumer.local_read =                                                                                                                                         ▒
-        │      mov     $0x1,%ebp                                                                                                                                                       ▒
-        │    ↓ jmp     64                                                                                                                                                              ▒
-        │      xchg    %ax,%ax                                                                                                                                                         ▒
-        │    assert(index >= 0);                                                                                                                                                       ▒
-  65.51 │50:   mov     %r9d,0x108(%r8,%rsi,4)                                                                                                                                          ▒
-        │    = __m & __memory_order_mask;      
+65.51 │50:   mov     %r9d,0x108(%r8,%rsi,4)                                                                                                                                          
+
+
 
 
 Here is perf c2c used to find deeper cache related issues.
