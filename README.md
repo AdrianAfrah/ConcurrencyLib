@@ -99,21 +99,20 @@ This one is for the cache-misses:
 
 
 
-When going a little further we see that the enqueue was a bottleneck, it made up for one fifth of the time.
+When going a little further we see that the enqueue was a bottleneck. 
 
 <img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-22-46" src="https://github.com/user-attachments/assets/b1e12dd2-1150-4ec6-998f-509cd52d7c4c" />
 
 
 
 
-With perf annotate the following was discovered, writing into the queue was the bottleneck, more specifically in the Ring-Buffer which is the container: 
+With perf annotate the following was discovered, writing into the queue was the bottleneck, more specifically in the Ring-Buffer which is the underlying container: 
 
 65.51 │50:   mov     %r9d,0x108(%r8,%rsi,4)                                                                                                                                          
 
 
 
-
-Here is perf c2c used to find deeper cache related issues.
+If you want to see the perf c2c results refer to the images folder and look for Initial_perfc2c_measurement and Initial_deepdive_into_cacheLine. These reveald a cache-coherence issue that was impacting performance. 
 
 
 
