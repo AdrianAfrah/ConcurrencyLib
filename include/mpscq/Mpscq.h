@@ -12,6 +12,9 @@
 #include <span>
 #include <type_traits>
 
+/// TODO: Change the name from MpscQueue to ConcurrentQueue, since it can be a
+/// bit missleading
+
 #ifdef __cpp_lib_hardware_interference_size
 using std::hardware_destructive_interference_size;
 #else
