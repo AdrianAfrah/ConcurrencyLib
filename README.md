@@ -62,59 +62,9 @@ int main(){
 }
 ```
 
-# Perfomance and optimization 
+# Performance
 
-Here are the meassuremnts taken from the Concurrent_queue_gbm.cpp benchmark BEFORE any initial optimization. So this result is based soley on the design chosen from start. Before going any deeper it's worth mentioning that cpus are not pinned in this benchmark (but they are in Latency_gbm.cpp) and also that the comparison to Moody-camel is not really fair since it's only a MpscQueue. But none the less here are the results: 
-
-
-Running ./build/benchmarks/benchmark_exe
-Run on (4 X 3100 MHz CPU s)
-CPU Caches:
-  L1 Data 32 KiB (x2)
-  L1 Instruction 32 KiB (x2)
-  L2 Unified 256 KiB (x2)
-  L3 Unified 3072 KiB (x1)
-Load Average: 0.45, 0.44, 0.38
-***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
----------------------------------------------------------------------------------------
-Benchmark                                             Time             CPU   Iterations
----------------------------------------------------------------------------------------
-Queue_2kb/Queue_2kb_BM/threads:1                   6.81 ns         6.81 ns    100971995
-Folly_Queue_2kb/Folly_Queue_2kb_BM/threads:1       2.64 ns         2.63 ns    263364526
-Moody_Queue/Moody_Queue_BM/threads:1               37.2 ns         37.2 ns     18700810
-
-We can see that's it still far off from folly's implementation, before going any further a (pre-optimized) flame-graph will be given here down below. 
-
-The first one is only for cycles: 
-
-<img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-05-38" src="https://github.com/user-attachments/assets/068ef778-5015-4bc7-83c4-29da3a0fbaf6" />
-
-
-
-
-This one is for the cache-misses:
-
-<img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-27-41" src="https://github.com/user-attachments/assets/2a801ce8-f5bf-44a7-8d98-ecc5081c8668" />
-
-
-
-
-When going a little further we see that the enqueue was a bottleneck. 
-
-<img width="1200" height="534" alt="Screenshot 2026-11-16 at 19-22-46" src="https://github.com/user-attachments/assets/b1e12dd2-1150-4ec6-998f-509cd52d7c4c" />
-
-
-
-
-With perf annotate the following was discovered, writing into the queue was the bottleneck, more specifically in the Ring-Buffer which is the underlying container: 
-
-65.51 │50:   mov     %r9d,0x108(%r8,%rsi,4)                                                                                                                                          
-
-
-
-If you want to see the perf c2c results refer to the images folder and look for Initial_perfc2c_measurement and Initial_deepdive_into_cacheLine. These reveald a cache-coherence issue that was impacting performance. 
-
-
+Google benchmark results compared to folly (facebook) and MoodyCamel
 
 
 # Prerequisits
