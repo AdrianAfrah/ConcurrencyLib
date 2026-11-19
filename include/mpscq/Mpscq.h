@@ -9,6 +9,7 @@
 #include <immintrin.h>
 #include <iterator>
 #include <mutex>
+#include <new>
 #include <span>
 #include <type_traits>
 
@@ -93,7 +94,7 @@ private:
 };
 
 struct alignas(hardware_destructive_interference_size) ConsumerState {
-  size_t local_read{};
+  alignas(64) size_t local_read{};
   std::atomic<size_t> read_idx{};
 
   friend void swap(ConsumerState &lhs, ConsumerState &rhs) noexcept {
@@ -126,7 +127,8 @@ struct alignas(hardware_destructive_interference_size) ProducerState {
 /// array and it will also be used to identify which bit to set/clear in the
 /// bitmap. It basically represents it's location. This struct is non-movable
 /// nor copyable.
-struct ProducerSlot { /// test SoA later
+struct alignas(hardware_destructive_interference_size)
+    ProducerSlot { /// test SoA later
   size_t begin{};
   size_t end{};
   size_t ID{};
