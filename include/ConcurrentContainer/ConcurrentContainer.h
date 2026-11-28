@@ -13,8 +13,8 @@
 #include <span>
 #include <type_traits>
 
-/// TODO: Change the name from MpscQueue to ConcurrentQueue, since it can be a
-/// bit missleading
+/// TODO: Change the name from ConcurrentContainer to ConcurrentQueue, since it
+/// can be a bit missleading
 
 #ifdef __cpp_lib_hardware_interference_size
 using std::hardware_destructive_interference_size;
@@ -29,7 +29,7 @@ template <typename T, size_t N> class RingBuffer;
 
 template <typename T, size_t N, size_t thread_count = 1,
           typename Container = RingBuffer<T, N>>
-class MpscQueue;
+class ConcurrentContainer;
 
 class Bitmap {
 
@@ -94,8 +94,9 @@ private:
 };
 
 struct alignas(hardware_destructive_interference_size) ConsumerState {
-  alignas(64) size_t local_read{};
-  std::atomic<size_t> read_idx{};
+  size_t local_read{};
+  alignas(
+      hardware_destructive_interference_size) std::atomic<size_t> read_idx{};
 
   friend void swap(ConsumerState &lhs, ConsumerState &rhs) noexcept {
     using std::swap;
@@ -109,8 +110,9 @@ struct alignas(hardware_destructive_interference_size) ConsumerState {
 };
 
 struct alignas(hardware_destructive_interference_size) ProducerState {
-  size_t local_write{};            /// Most writes goes here
-  std::atomic<size_t> write_idx{}; /// Which allows for fewer here
+  size_t local_write{}; /// Most writes goes here
+  alignas(hardware_destructive_interference_size)
+      std::atomic<size_t> write_idx{}; /// Which allows for fewer here
 
   friend void swap(ProducerState &lhs, ProducerState &rhs) noexcept {
     using std::swap;
@@ -127,8 +129,7 @@ struct alignas(hardware_destructive_interference_size) ProducerState {
 /// array and it will also be used to identify which bit to set/clear in the
 /// bitmap. It basically represents it's location. This struct is non-movable
 /// nor copyable.
-struct alignas(hardware_destructive_interference_size)
-    ProducerSlot { /// test SoA later
+struct alignas(hardware_destructive_interference_size) ProducerSlot {
   size_t begin{};
   size_t end{};
   size_t ID{};
@@ -313,7 +314,7 @@ concept ValidContainer =
     };
 
 template <typename T, size_t N, size_t thread_count, typename ValidContainer>
-class MpscQueue {
+class ConcurrentContainer {
   static_assert(thread_count <= 64 && thread_count > 0);
   static_assert((thread_count & (thread_count - 1)) == 0);
   static_assert((N & (N - 1)) == 0);
@@ -334,14 +335,14 @@ public:
 
   /// Default Constructor that initializes the container so that each section is
   /// correclty divided for usage.
-  MpscQueue() { Initialization(); }
+  ConcurrentContainer() { Initialization(); }
 
   /// C-style constructor that allows for the queue to be initialized as a
   /// regular C-style array. The size of the array cannot be be more than the
   /// Container size divided by the thread amount.
   template <size_t M>
     requires(M < N / thread_count)
-  MpscQueue(const T (&array)[M]) {
+  ConcurrentContainer(const T (&array)[M]) {
     Initialization();
     container.copy_elements(array);
   }
@@ -351,19 +352,19 @@ public:
   /// unwanted results. Hence the reason for them being deleted.
   ///@}
 
-  MpscQueue(MpscQueue &&other) = delete;
+  ConcurrentContainer(ConcurrentContainer &&other) = delete;
 
-  MpscQueue &operator=(MpscQueue &&other) = delete;
+  ConcurrentContainer &operator=(ConcurrentContainer &&other) = delete;
 
-  MpscQueue(const MpscQueue &other) = delete;
+  ConcurrentContainer(const ConcurrentContainer &other) = delete;
 
-  MpscQueue &operator=(const MpscQueue &other) = delete;
+  ConcurrentContainer &operator=(const ConcurrentContainer &other) = delete;
   ///@}
   ///@name Destructor
   ///@}
 
   /// Defaulted destructor.
-  ~MpscQueue() = default;
+  ~ConcurrentContainer() = default;
   ///@}
   ///@name Core Operations
   ///@{
@@ -515,8 +516,9 @@ public:
 
   /// Has to be a exact match for making the swap possible.
   /// Has to have the same size, type and thread amount, thats implied by the
-  /// MpscQueue (lhs, rhs) as arguments
-  friend void swap(MpscQueue &lhs, MpscQueue &rhs) noexcept {
+  /// ConcurrentContainer (lhs, rhs) as arguments
+  friend void swap(ConcurrentContainer &lhs,
+                   ConcurrentContainer &rhs) noexcept {
     using std::swap;
     swap(lhs.container, rhs.container);
     swap(lhs.map, rhs.map);

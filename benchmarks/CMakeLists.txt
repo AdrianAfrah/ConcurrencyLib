@@ -77,7 +77,7 @@ target_include_directories(benchmark_exe PRIVATE
 )
 
 target_link_libraries(benchmark_exe PRIVATE
-    MPSC_exe
+    ConcurrentContainer_exe
     benchmark::benchmark
     atomic
     Folly::folly
@@ -92,7 +92,7 @@ target_include_directories(Latency_exe PRIVATE
 )
 
 target_link_libraries(Latency_exe PRIVATE
-    MPSC_exe
+    ConcurrentContainer_exe
     benchmark::benchmark
     atomic
     Folly::folly

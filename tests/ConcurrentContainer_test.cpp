@@ -1,4 +1,4 @@
-#include "Mpscq.h"
+#include "ConcurrentContainer.h"
 #include "gtest/gtest.h"
 #include <array>
 #include <cstddef>
@@ -18,7 +18,7 @@
 template <typename T, size_t N = 16, size_t thread_count = 1>
 class MpscTestUtils : public ::testing::Test {
 public:
-  using queue = Utils::MpscQueue<T, N, thread_count>;
+  using queue = Utils::ConcurrentContainer<T, N, thread_count>;
   queue Mqueue{};
 };
 
@@ -30,7 +30,7 @@ public:
 template <typename T, size_t N = 16, size_t thread_count = 4>
 class MpscTestMultipleProducersUtils : public ::testing::Test {
 public:
-  using queue = Utils::MpscQueue<T, N, thread_count>;
+  using queue = Utils::ConcurrentContainer<T, N, thread_count>;
   queue Mqueue{};
 };
 
@@ -1051,7 +1051,7 @@ TEST_F(IntegerMpscq_M_TestUtils, Try_batch_dequeue_test_M) {
 /// C - style construction
 TEST(Construction, C_Style_Construction) {
   int array[] = {1, 2, 3, 4, 5, 6};
-  Utils::MpscQueue<int, 16> Queue{array};
+  Utils::ConcurrentContainer<int, 16> Queue{array};
 
   auto token = Queue.registerBlock();
 
@@ -1221,7 +1221,7 @@ TEST_F(IntegerMpscq_M_TestUtils, rBegin_and_rend_test) {
 }
 
 TEST_F(IntegerMpscqTestUtils, Swap_Test) {
-  Utils::MpscQueue<int, 16, 1> other_queue{};
+  Utils::ConcurrentContainer<int, 16, 1> other_queue{};
   auto other_token = other_queue.registerBlock();
   auto token = Mqueue.registerBlock();
 
