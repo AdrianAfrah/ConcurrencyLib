@@ -1,4 +1,4 @@
-#include "Mpscq.h"
+#include "ConcurrentContainer.h"
 #include "benchmark/benchmark.h"
 #include "concurrentqueue.h"
 #include <atomic>
@@ -17,7 +17,7 @@
 ///=========================================================================
 
 /// Will be tested in a spscq manner, hence only utilizing one thread
-template <typename ConcurrentQueue = Utils::MpscQueue<int, 2048>>
+template <typename ConcurrentQueue = Utils::ConcurrentContainer<int, 2048>>
 class Queue : public benchmark::Fixture {
 public:
   using Token = decltype(std::declval<ConcurrentQueue>().registerBlock());

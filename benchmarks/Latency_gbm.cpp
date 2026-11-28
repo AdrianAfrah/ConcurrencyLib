@@ -1,4 +1,4 @@
-#include "Mpscq.h"
+#include "ConcurrentContainer.h" /// on every PART
 #include "folly/ProducerConsumerQueue.h"
 #include <atomic>
 #include <benchmark/benchmark.h>
@@ -78,11 +78,12 @@ private:
   inline static std::thread consumer{};
 };
 
-template <typename T, size_t N> class MpscqQueue : public ::benchmark::Fixture {
+template <typename T, size_t N>
+class ConcurrentContainer : public ::benchmark::Fixture {
 public:
-  inline static Utils::MpscQueue<T, N> mpsc_queue{};
-  using Token =
-      decltype(std::declval<Utils::MpscQueue<T, N>>().registerBlock());
+  inline static Utils::ConcurrentContainer<T, N> queue{};
+  using Token = decltype(std::declval<Utils::ConcurrentContainer<T, N>>()
+                             .registerBlock());
 
   std::optional<Token> token{};
 
@@ -91,14 +92,14 @@ public:
       is_running.store(true, std::memory_order_release);
       hdr_init(40, 25000000, 3, &histogram);
 
-      token.emplace(mpsc_queue.registerBlock());
+      token.emplace(queue.registerBlock());
 
       consumer = std::thread([&] {
         pinned_thread(1);
 
         while (is_running.load(std::memory_order_acquire) == true) {
           T temp{};
-          if (!mpsc_queue.try_dequeue(temp, token.value())) {
+          if (!queue.try_dequeue(temp, token.value())) {
             std::this_thread::yield();
           }
         }
@@ -130,22 +131,11 @@ private:
 /// are used, which are also pinned.
 ///=========================================================================
 
-using MPSCQ = MpscqQueue<int, 1 << 11>;
+using CONCURRENTCONTAINER = ConcurrentContainer<int, 1 << 11>;
 using FOLLY = FollyQueue<int, 1 << 11>;
 
-bool CSV_FILE(const char *file_path, struct hdr_histogram *histogram) {
-  FILE *file = fopen(file_path, "w");
-  if (file) {
-    hdr_percentiles_print(histogram, file, 5, 1.0, CSV);
-    fclose(file);
-
-    return true;
-  }
-
-  return false;
-}
-
-BENCHMARK_DEFINE_F(MPSCQ, MPSCQ_BM)(::benchmark::State &state) {
+BENCHMARK_DEFINE_F(CONCURRENTCONTAINER,
+                   CONCURRENTCONTAINER_BM)(::benchmark::State &state) {
   pinned_thread(2);
 
   int i{};
@@ -160,7 +150,7 @@ BENCHMARK_DEFINE_F(MPSCQ, MPSCQ_BM)(::benchmark::State &state) {
     _mm_lfence();
 
     /// ONLY mesuring this part:
-    bool result = mpsc_queue.try_enqueue(i++, token.value());
+    bool result = queue.try_enqueue(i++, token.value());
 
     end = __rdtscp(&aux);
     _mm_lfence();
@@ -171,9 +161,6 @@ BENCHMARK_DEFINE_F(MPSCQ, MPSCQ_BM)(::benchmark::State &state) {
 
     hdr_record_value(histogram, (end - start));
   }
-
-  //   if (CSV_FILE("MPSCQ_BM_HDR", histogram))
-  //     EXIT_FAILURE;
 }
 
 BENCHMARK_DEFINE_F(FOLLY, FOLLY_BM)(::benchmark::State &state) {
@@ -201,12 +188,9 @@ BENCHMARK_DEFINE_F(FOLLY, FOLLY_BM)(::benchmark::State &state) {
 
     hdr_record_value(histogram, (end - start));
   }
-
-  // if (CSV_FILE("FOLLY_BM_HDR", histogram))
-  //   EXIT_FAILURE;
 }
 
-BENCHMARK_REGISTER_F(MPSCQ, MPSCQ_BM)->Threads(1);
+BENCHMARK_REGISTER_F(CONCURRENTCONTAINER, CONCURRENTCONTAINER_BM)->Threads(1);
 BENCHMARK_REGISTER_F(FOLLY, FOLLY_BM)->Threads(1);
 
 BENCHMARK_MAIN();

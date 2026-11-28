@@ -1,4 +1,4 @@
-add_executable(test_exe Mpscq_test.cpp)
+add_executable(test_exe ConcurrentContainer_test.cpp)
 
 # GoogleTest
 include(FetchContent)
@@ -13,7 +13,7 @@ FetchContent_MakeAvailable(googletest)
 find_package(TBB REQUIRED)
 
 target_link_libraries(test_exe PRIVATE
-MPSC_exe
+ConcurrentContainer_exe
 GTest::gtest_main
 TBB::tbb
 )

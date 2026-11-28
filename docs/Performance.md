@@ -50,6 +50,42 @@ With perf annotate the following was discovered, writing into the queue was the 
 
 If you want to see the perf c2c results refer to the Images folder and look for Initial_perfc2c_measurement and Initial_deepdive_into_cacheLine. These reveald a cache-coherence issue that was impacting performance. 
 
-The first measurment reveald that a cache line had a hitm of 56.70%. After some investigation I found that it was the ProducerSlot object (meta data) that was causing contention. The fix was to padd it so it lies on it's own cache line. Which resulted in the result shown in Second_perfc2c_measurement.
+The first measurment reveald that a cache line had a hitm of 56.70%. After some investigation I found that it was the ProducerSlot object (meta data) that was causing contention. It was the ConsumerState and ProducerState that had members that resided within the same cacheline and caused contention. The fix was simply to just split them into there own seperate cache lines. Which reslted the following result in the benchmark:
 
+Running ./build/benchmarks/benchmark_exe
+Run on (4 X 3100 MHz CPU s)
+CPU Caches:
+  L1 Data 32 KiB (x2)
+  L1 Instruction 32 KiB (x2)
+  L2 Unified 256 KiB (x2)
+  L3 Unified 3072 KiB (x1)
+Load Average: 1.11, 1.01, 0.89
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+---------------------------------------------------------------------------------------
+Benchmark                                             Time             CPU   Iterations
+---------------------------------------------------------------------------------------
+Queue_2kb/Queue_2kb_BM/threads:1                   2.59 ns         2.59 ns    274466631
+Folly_Queue_2kb/Folly_Queue_2kb_BM/threads:1       2.57 ns         2.57 ns    271623790
+Moody_Queue/Moody_Queue_BM/threads:1               38.4 ns         38.4 ns     18169723
+
+
+Of course relying on google benchmarks results with unpinned threads are not to reliable, so below resides a google benchmark test with pinned threads an intrinsics that only measure the latency of the enqueue operation (look in Latency_gbm.cpp).
+
+Running ./build/benchmarks/Latency_exe
+Run on (4 X 3100 MHz CPU s)
+CPU Caches:
+  L1 Data 32 KiB (x2)
+  L1 Instruction 32 KiB (x2)
+  L2 Unified 256 KiB (x2)
+  L3 Unified 3072 KiB (x1)
+Load Average: 0.35, 0.60, 0.76
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+-------------------------------------------------------------------
+Benchmark                         Time             CPU   Iterations
+-------------------------------------------------------------------
+CONCURRENTCONTAINER/CONCURRENTCONTAINER_BM/threads:1       47.5 ns         47.5 ns     13369597
+FOLLY/FOLLY_BM/threads:1                                   49.3 ns         49.3 ns     11712519
+
+
+To see the histogram refer to the images folder and look for the hdr_comparison.png, which is results gathered from Latency_gbm.cpp. It's worth mentioning that the gathered data is clock-cycles. So to make it readable log scale has been used (on both the x and y-axis) since a cleaner graph is generated. 
 
