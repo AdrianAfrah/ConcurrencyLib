@@ -1,4 +1,3 @@
-/// More pre-processoring here
 #include <algorithm>
 #include <array>
 #include <atomic> /// Needs C++11
@@ -13,13 +12,17 @@
 #include <span>
 #include <type_traits>
 
-/// TODO: Change the name from ConcurrentContainer to ConcurrentQueue, since it
-/// can be a bit missleading
+#if defined(__clang__)
+  #define INLINE __attribute__((always_inline))
+#elif defined(__GNUC__)
+  #define INLINE __attribute__((always_inline))
+#elif defined(_MSC_VER)
+  #define INLINE __forceinline
+#endif
 
 #ifdef __cpp_lib_hardware_interference_size
 using std::hardware_destructive_interference_size;
 #else
-/// 64 bytes on x86
 constexpr std::size_t hardhardware_destructive_interference_size = 64;
 #endif
 
@@ -384,7 +387,7 @@ public:
   /// Enqueue operation that needs item and token to know what to enqueue and
   /// where to enqueue it. Concurrent cannot be full when this function is
   /// called.
-  template <typename U> void enqueue(U &&item, const Token &token) {
+  template <typename U> INLINE void enqueue(U &&item, const Token &token) {
     assert(!is_full(token));
     try_enqueue_impl(token, std::forward<U>(item));
   }
@@ -393,14 +396,14 @@ public:
   /// and where to enqueue it. Preservs the value category of argument through
   /// perfect forwarding. Returns true if enqueue was a succes and false when it
   /// fails.
-  template <typename U> bool try_enqueue(U &&item, const Token &token) {
+  template <typename U> INLINE bool try_enqueue(U &&item, const Token &token) {
     return try_enqueue_impl(token, std::forward<U>(item));
   }
 
   /// Dequeue operation that needs item to know what to put the data into and
   /// token to know from where this data should come from. The Concurrent Queue
   /// cannot be empty.
-  template <typename U> void dequeue(U &item, const Token &token) {
+  template <typename U> INLINE void dequeue(U &item, const Token &token) {
     assert(!is_empty(token));
     try_dequeue_impl(token, item);
   }
@@ -408,14 +411,14 @@ public:
   /// Dequeue operation that needs item to know what to put the data into and
   /// token to know from where this data should come from. Returns true when
   /// dequeue succeds and false if it fails.
-  template <typename U> bool try_dequeue(U &item, const Token &token) {
+  template <typename U> INLINE bool try_dequeue(U &item, const Token &token) {
     return try_dequeue_impl(token, item);
   }
 
   /// Batch enqueue, takes in any amount of arguments. But the amount of
   /// arguments cannot be more then the sub-queue it's enqueueing into.
   template <typename... U>
-  void batch_enqueue(const Token &token, U &&...items) {
+  INLINE void batch_enqueue(const Token &token, U &&...items) {
     assert(sizeof...(U) <= block_size(token) - space_taken(token) - 1);
     (try_enqueue_impl(token, std::forward<U>(items)), ...);
   }
@@ -425,7 +428,7 @@ public:
   /// Returns true when batch_enqueue was a succes and false if it was a
   /// failure.
   template <typename... U>
-  bool try_batch_enqueue(const Token &token, U &&...items) {
+  INLINE bool try_batch_enqueue(const Token &token, U &&...items) {
     if (sizeof...(U) <= block_size(token) - space_taken(token) - 1) {
       return (try_enqueue_impl(token, std::forward<U>(items)), ...);
     }
@@ -436,7 +439,8 @@ public:
   /// Batch dequeue, takes in any amount of arguments to dequeue data into and a
   /// token to know from where to dequeue. Cannot dequeue more elemnts then
   /// there is data inside the container.
-  template <typename... U> void batch_dequeue(const Token &token, U &...items) {
+  template <typename... U>
+  INLINE void batch_dequeue(const Token &token, U &...items) {
     assert(sizeof...(U) <= space_taken(token));
     (try_dequeue_impl(token, items), ...);
   }
@@ -446,7 +450,7 @@ public:
   /// there is data inside the container.
   /// Returns true on succesful batch dequeue operation and false when it fails.
   template <typename... U>
-  bool try_batch_dequeue(const Token &token, U &...items) {
+  INLINE bool try_batch_dequeue(const Token &token, U &...items) {
     if (sizeof...(U) <= space_taken(token)) {
       (try_dequeue_impl(token, items), ...);
 
