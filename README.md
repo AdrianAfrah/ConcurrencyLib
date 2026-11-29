@@ -87,6 +87,7 @@ Tracy is purely optional (so is the benchmark and test), you can add the flag an
 - CMAKE
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=On -DBUILD_TESTS=On -DBUILD_BENCHMARKS=On -DTRACY_ENABLE=On
+
 cmake --build build
 
 If you only want the queue and nothing else, then:
