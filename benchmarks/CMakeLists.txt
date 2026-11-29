@@ -56,19 +56,32 @@ FetchContent_Declare(
   URL https://github.com/meta/folly/archive/refs/tags/v2026.10.26.00.zip
 )
 
-option(TRACY_ENABLE "Enable profiling" ON)
+option(TRACY_ENABLE "Enable profiling" OFF)
+
+if(TRACY_ENABLE)
 
 FetchContent_Declare(
   Tracy 
   URL https://github.com/wolfpld/tracy/archive/refs/tags/v0.15.0.zip
 )
 
-FetchContent_MakeAvailable(mpsc_queue concurrentqueue folly Tracy)
+FetchContent_MakeAvailable(Tracy)
+FetchContent_GetProperties(Tracy)
+
+target_include_directories(Latency_exe PRIVATE
+    ${Tracy_SOURCE_DIR}
+)
+
+target_link_libraries(Latency_exe PRIVATE
+    Tracy::TracyClient
+)
+endif()
+
+FetchContent_MakeAvailable(mpsc_queue concurrentqueue folly)
 
 FetchContent_GetProperties(mpsc_queue)
 FetchContent_GetProperties(concurrentqueue)
 FetchContent_GetProperties(folly)
-FetchContent_GetProperties(Tracy)
 
 # --- Configure benchmark_exe ---
 target_include_directories(benchmark_exe PRIVATE
@@ -88,7 +101,6 @@ target_include_directories(Latency_exe PRIVATE
     ${mpsc_queue_SOURCE_DIR}
     ${concurrentqueue_SOURCE_DIR}
     ${hdrhistogram_SOURCE_DIR}/src
-    ${Tracy_SOURCE_DIR}
 )
 
 target_link_libraries(Latency_exe PRIVATE
@@ -97,5 +109,4 @@ target_link_libraries(Latency_exe PRIVATE
     atomic
     Folly::folly
     hdr_histogram_static
-    Tracy::TracyClient
 )
