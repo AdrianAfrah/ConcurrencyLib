@@ -1,4 +1,4 @@
-#include "ConcurrentContainer.h" /// on every PART
+#include "ConcurrentContainer.h"
 #include "folly/ProducerConsumerQueue.h"
 #include <atomic>
 #include <benchmark/benchmark.h>
@@ -38,7 +38,6 @@ void pinned_thread(int cpuid) {}
 struct hdr_histogram *histogram{};
 
 /// Latency of rdtsc was approximatly 40 cycles on this machine (base case)
-/// I'll take up to 10 milli seconds of latency into consideration
 template <typename T, size_t N> class FollyQueue : public ::benchmark::Fixture {
 
 public:
