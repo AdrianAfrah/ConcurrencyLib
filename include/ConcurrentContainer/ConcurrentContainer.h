@@ -28,10 +28,32 @@ constexpr std::size_t hardhardware_destructive_interference_size = 64;
 
 namespace Utils {
 
+/// We dont want to support move operations since it can easily lead to UB,
+/// does more damage then good
+template <typename T>
+concept ValidContainer =
+    !std::copyable<T> &&
+    requires(T container, T element, std::size_t index,
+             std::span<const typename T::value_type> other) {
+      container.copy_elements(other);
+      container.size();
+      container.end();
+      container.begin();
+      container.cend();
+      container.cbegin();
+      container.rbegin();
+      container.rend();
+      container.crbegin();
+      container.crend();
+      container.read(index);
+      container.write(index, element);
+      { container[index] } -> std::same_as<typename T::reference>;
+    };
+
 template <typename T, size_t N> class RingBuffer;
 
 template <typename T, size_t N, size_t thread_count = 1,
-          typename Container = RingBuffer<T, N>>
+          ValidContainer Container = RingBuffer<T, N>>
 class ConcurrentContainer;
 
 class Bitmap {
@@ -180,9 +202,9 @@ public:
   using reference = T &;
   using pointer = T *;
   using Iterator = pointer;
-  using const_iterator = const pointer;
+  using const_iterator = const T *;
   using reverse_iterator = std::reverse_iterator<Iterator>;
-  using const_reverse_iterator = std::reverse_iterator<const Iterator>;
+  using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
   ///@name Constructor
   ///@{
@@ -295,43 +317,22 @@ private:
   std::array<T, N> container;
 };
 
-/// We dont want to support move operations since it can easily lead to UB,
-/// does more damage then good
-template <typename T>
-concept ValidContainer =
-    !std::copyable<T> && requires(T container, T element, T type,
-                                  std::size_t index, std::span<const T> other) {
-      container.copy_elements(other);
-      container.size();
-      container.end();
-      container.begin();
-      container.cend();
-      container.cbegin();
-      container.rbegin();
-      container.rend();
-      container.crbegin();
-      container.crend();
-      container.read(index);
-      container.write(index, element);
-      { container[index] } -> std::same_as<typename T::reference>;
-    };
-
-template <typename T, size_t N, size_t thread_count, typename ValidContainer>
+template <typename T, size_t N, size_t thread_count, ValidContainer Container>
 class ConcurrentContainer {
   static_assert(thread_count <= 64 && thread_count > 0);
   static_assert((thread_count & (thread_count - 1)) == 0);
   static_assert((N & (N - 1)) == 0);
 
-  using Token = ProducerToken<ValidContainer>;
+  using Token = ProducerToken<Container>;
 
 public:
   using value_type = T;
   using pointer = T *;
   using refrence = T &;
   using Iterator = pointer;
-  using const_Iterator = const Iterator;
+  using const_Iterator = const T *;
   using reverse_iterator = std::reverse_iterator<Iterator>;
-  using const_reverse_iterator = std::reverse_iterator<const Iterator>;
+  using const_reverse_iterator = std::reverse_iterator<const_Iterator>;
 
   ///@name Constructors
   ///@{
@@ -690,6 +691,6 @@ private:
   Bitmap map{};
 
   /// Ringbuffer
-  ValidContainer container{};
+  Container container{};
 };
 } // namespace Utils

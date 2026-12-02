@@ -8,11 +8,7 @@
 #include <hdr/hdr_histogram.h>
 #include <optional>
 #include <thread>
-#include <vector>
 #include <x86intrin.h>
-/// TODO: Wrap this in so that it works for x86
-/// TODO: Pin threads so that "noise" in the background is not included and so
-/// that each benchmark is identical (almost)
 
 #if defined(__linux__) && defined(__x86_64__)
   #include <pthread.h>
