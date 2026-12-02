@@ -1410,6 +1410,13 @@ TEST_F(IntegerMpscqTestUtils, Calling_registertoken_more_then_once) {
   EXPECT_EQ(token_one.slot, token_two.slot);
 }
 
+/// Makes sure that the concept is working and not being ignored
+/// TODO: Make sure that the other contianer is also a power of two
+TEST(Shadowing_test, TemplateShadowing_Issue) {
+  auto queue =
+      Utils::ConcurrentContainer<int, 8, 1, Utils::RingBuffer<int, 3>>{};
+}
+
 /// =================================================================
 /// This part will test strings, which are not as trivial as ints
 /// =================================================================
